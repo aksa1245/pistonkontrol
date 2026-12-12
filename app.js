@@ -180,7 +180,9 @@ function grab(){
   if(feed.readyState<2||feed.videoWidth<1){timer=setTimeout(grab,35);return}
   const t=source==='file'?feed.currentTime:(performance.now()-started)/1000;
   if(t+.002<nextTime){schedule();return}
-  if(frameCount&&t-frameTime>1.4)seq.alert(t,'gap','Görüntü akışında kesinti algılandı.');
+  if(frameCount&&t-frameTime>1.4){
+    seq.alert(t,'gap','Görüntü akışında kesinti algılandı.');render();
+  }
   nextTime=Math.max(nextTime+.1,t+.075);
   const scale=624/Math.max(feed.videoWidth,feed.videoHeight);
   const w=Math.round(feed.videoWidth*scale),h=Math.round(feed.videoHeight*scale);
