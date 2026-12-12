@@ -1,0 +1,277 @@
+/* On-device piston seal evidence. Source is a CV_8UC4 RGBA frame.
+ * No filename, timing, or reference image is used. Scores are not probabilities.
+ * Tuned for a visible 110–170 px silver face held as in the sample footage.
+ */
+(() => {
+  'use strict'
+  const N = 96, R = 97, rad = Math.PI / 180
+  const xy = Array.from({length:N}, (_,i) => [Math.cos(i * Math.PI / 48), Math.sin(i * Math.PI / 48)])
+  const templates = [8,10,11,12,13,14,15,17,20,24,29].map(r => {
+    const size = 2 * r + 1, pixels = new Float32Array(size * size)
+    for (let y=-r, n=0; y<=r; y++) {
+      for (let x=-r; x<=r; x++) {
+        const d = (x*x + (y*1.18)**2) / (r*r)
+        pixels[n++] = d > .38 && d < 1 ? 1 : d < .30 ? -1.2 : 0
+      }
+    }
+    return {size, pixels, r}
+  })
+
+  function candidates(cv, src, own) {
+    const w = src.cols, h = src.rows, l = Math.min(w,h), list = []
+    const hsv = own(new cv.Mat()), mask = own(new cv.Mat(h,w,cv.CV_8U))
+    const white = own(new cv.Mat(h,w,cv.CV_8U))
+    cv.cvtColor(src, hsv, cv.COLOR_RGB2HSV)
+    const a = hsv.data, sil = mask.data, pale = white.data
+    for (let i=0, j=0; i<w*h; i++, j+=3) {
+      sil[i] = a[j+1] <= 54 && a[j+2] >= 125 ? 255 : 0
+      pale[i] = a[j+1] <= 45 && a[j+2] >= 145 ? 255 : 0
+    }
+    // Look for circular metal annuli even when interrupted by fingertips.
+    const small = own(new cv.Mat()), flat = own(new cv.Mat()), corr = own(new cv.Mat())
+    cv.resize(mask, small, new cv.Size(0,0), .2, .2, cv.INTER_AREA)
+    small.convertTo(flat, cv.CV_32F, 1/255)
+    for (const {size, pixels, r} of templates) {
+      if (size>Math.min(flat.rows,flat.cols)) continue
+      const kernel = own(cv.matFromArray(size,size,cv.CV_32F,pixels))
+      cv.matchTemplate(flat, kernel, corr, cv.TM_CCORR)
+      for (let i=0; i<3; i++) {
+        const {maxVal, maxLoc} = cv.minMaxLoc(corr)
+        if (maxVal < r*r*.54) break
+        list.push([5*(maxLoc.x+r)+2,5*(maxLoc.y+r)+2,8.8*r,10*r,90])
+        cv.circle(corr, maxLoc, r, [0,0,0,0], -1)
+      }
+    }
+    // Add inclined piston candidates from convex hulls and partial arcs.
+    const gray = own(new cv.Mat()), edges = own(new cv.Mat()), opened = own(new cv.Mat())
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY)
+    cv.Canny(gray,edges,37,87)
+    const edgeData = edges.data, maskData = mask.data
+    for (let i=0; i<w*h; i++) if (edgeData[i]) maskData[i]=0
+    cv.morphologyEx(mask,opened,cv.MORPH_OPEN,own(cv.Mat.ones(4,4,cv.CV_8U)))
+    const hull = own(new cv.Mat()), poly = own(new cv.Mat()), hierarchy = own(new cv.Mat())
+    const seen = new Set()
+    function fit(pts) {
+      if (pts.rows < 6 || list.length >= 100) return
+      const {center, size, angle} = cv.fitEllipse(pts)
+      const x = center.x, y = center.y, a = size.width, b = size.height
+      if (!(b > Math.max(52,l*.174) && b < l*.89 && a/b > .44 && a > 37 &&
+            x > .35*a && x < w-.35*a && y > .35*a && y < h-.35*a)) return
+      const sig = [Math.round(x/4),Math.round(y/4),Math.round(a/6),Math.round(b/6)].join(',')
+      if (seen.has(sig)) return
+      seen.add(sig)
+      list.push([x,y,a,b,angle])
+    }
+    for (const layer of [edges,opened,white]) {
+      const contours = own(new cv.MatVector())
+      cv.findContours(layer,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE)
+      const count = contours.size()
+      for (let i=0; i<count && list.length<100; i++) {
+        const c = contours.get(i)
+        try {
+          if (c.rows<10) continue
+          const {width,height} = cv.boundingRect(c)
+          if (Math.max(width,height)<Math.max(50,l*.16) || Math.min(width,height)<24) continue
+          cv.convexHull(c,hull)
+          fit(hull)
+          cv.approxPolyDP(c,poly,1.55,true)
+          const n = poly.rows
+          if (n<7) continue
+          const sign = cv.contourArea(c,true)>0 ? 1 : -1
+          // Copy points out of WASM before further allocations may grow the heap.
+          const p = poly.data32S.slice(), split = []
+          for (let j=0; j<n; j++) {
+            const prev = 2*((j+n-1)%n), next = 2*((j+1)%n)
+            const ax = p[2*j]-p[prev], ay = p[2*j+1]-p[prev+1]
+            const bx = p[next]-p[2*j], by = p[next+1]-p[2*j+1]
+            if (sign*(ax*by-ay*bx)<0 || ax*bx+ay*by<0) split.push(j)
+          }
+          if (split.length) split.push(split[0]+n)
+          for (let j=1; j<split.length; j++) {
+            const first=split[j-1], last=split[j]
+            if (last-first<5) continue
+            const sub=[]
+            let xmin=w,xmax=0,ymin=h,ymax=0
+            for (let k=first; k<=last; k++) {
+              const x=p[2*(k%n)], y=p[2*(k%n)+1]
+              sub.push(x,y)
+              xmin=Math.min(xmin,x); xmax=Math.max(xmax,x)
+              ymin=Math.min(ymin,y); ymax=Math.max(ymax,y)
+            }
+            if (Math.max(xmax-xmin,ymax-ymin)<45) continue
+            const pts = cv.matFromArray(last-first+1,1,cv.CV_32SC2,sub)
+            try { fit(pts) } finally { pts.delete() }
+          }
+        } finally { c.delete() }
+      }
+    }
+    // Skip the costly full polar projection for clearly non-metallic regions.
+    const image=hsv.data
+    return list.filter(([x,y,a,b,angle])=>{
+      if (b<88) return false
+      const c=Math.cos(angle*rad),s=Math.sin(angle*rad)
+      let hits=0
+      for (let i=0; i<N; i+=4) {
+        const dx=xy[i][0]*a*.5, dy=xy[i][1]*b*.5
+        const rx=dx*c-dy*s, ry=dx*s+dy*c
+        const u=Math.round(x+rx*.76),v=Math.round(y+ry*.76)
+        if (u>=0 && v>=0 && u<w && v<h) {
+          const idx=(v*w+u)*3
+          if (image[idx+1]<63 && image[idx+2]>120) hits++
+        }
+      }
+      return hits>=8
+    })
+  }
+
+  // Warp the candidate ellipses to polar coordinates at 96 angles.
+  function sample(cv, src, list, own) {
+    const mx=own(new cv.Mat(list.length*N,R,cv.CV_32F)), my=own(new cv.Mat(list.length*N,R,cv.CV_32F))
+    const xMap=mx.data32F,yMap=my.data32F
+    let i=0
+    for (const [x,y,a,b,angle] of list) {
+      const c=Math.cos(angle*rad),s=Math.sin(angle*rad)
+      for (let j=0; j<N; j++) {
+        const dx=xy[j][0]*a*.5, dy=xy[j][1]*b*.5
+        const rx=(dx*c-dy*s)*.01, ry=(dx*s+dy*c)*.01
+        for (let r=24; r<=120; r++,i++) {
+          xMap[i]=x+r*rx; yMap[i]=y+r*ry
+        }
+      }
+    }
+    const warp=own(new cv.Mat()),hsv=own(new cv.Mat())
+    cv.remap(src,warp,mx,my,cv.INTER_LINEAR,cv.BORDER_CONSTANT,[0,0,0,0])
+    cv.cvtColor(warp,hsv,cv.COLOR_RGB2HSV)
+    return hsv.data
+  }
+
+  // Reject candidates whose face is not a low-saturation metal annulus.
+  function shape(data, start) {
+    let face=0,inner=0,beyond=0,edge=0
+    for (let a=0; a<N; a++,start+=R*3) {
+      let lo=255,hi=0
+      for (let i=start+3*16; i<start+3*41; i+=3) {
+        const v=data[i+2]
+        lo=Math.min(lo,v); hi=Math.max(hi,v)
+        if (i<start+3*26 && data[i+1]<57 && v>124) inner++
+      }
+      edge+=hi-lo
+      for (let i=start+3*42; i<start+3*63; i+=3) {
+        if (data[i+1]<57 && data[i+2]>124) face++
+      }
+      for (let i=start+3*86; i<start+3*R; i+=3) {
+        if (data[i+1]<57 && data[i+2]>124) beyond++
+      }
+    }
+    return (face/21-.48*inner/10-.43*beyond/11+.54*edge/255)/N
+  }
+
+  // Count only adjacent color samples in the seating bands on the same face.
+  // A thin dark ridge must have lighter material on both sides.
+  function evidence(data,start,e,score) {
+    const width=e[2],diam=e[3]
+    let n=0,gleam=0,deviation=0,inside=0,hold=0,obscured=0,centerSpill=0,faceSpill=0
+    let ib=0,ig=0,ob=0,og=0
+    for (let a=0; a<N; a++,start+=R*3) {
+      let metal=0,bright=0,hi=0,lo=255
+      let prevG=false,prevD=false,innerG=false,outerG=false,innerD=false,outerD=false
+      let spillC=false,spillF=false
+      for (let k=0,i=start; k<R; k++,i+=3) {
+        const h=data[i],s=data[i+1],v=data[i+2]
+        const green=h>=63 && h<=93 && s>36 && v>90
+        const dark=k>=17 && k<86 && v<120 && v>10 && s<91 &&
+                   data[i-16]>v+23 && data[i+20]>v+23
+        if (k>=41 && k<63) {
+          bright+=v
+          lo=Math.min(lo,v); hi=Math.max(hi,v)
+          if (s<57 && v>124) metal++
+        }
+        if (k<16) {
+          if (v<115) obscured++
+          if (green) spillC=true
+        }
+        if (green && k>=39 && k<63) spillF=true
+        if ((h<21 || h>169) && s>56 && v>95) {
+          if (k<35) inside++
+          if (k>=70) hold++
+        }
+        if (green && prevG) {
+          if (k>=18 && k<39) innerG=true
+          if (k>=63 && k<87) outerG=true
+        }
+        if (dark && prevD) {
+          if (k>=18 && k<39) innerD=true
+          if (k>=61 && k<86) outerD=true
+        }
+        prevG=green; prevD=dark
+      }
+      if (spillC) centerSpill++
+      if (spillF) faceSpill++
+      if (metal<16) continue
+      n++; gleam+=bright; deviation+=hi-lo
+      if (innerD) ib++
+      if (innerG) ig++
+      if (outerD) ob++
+      if (outerG) og++
+    }
+    inside/=N*35; hold/=N*27
+    gleam/=Math.max(n,1)*22; deviation/=Math.max(n,1)
+    if (n<47 || score<.41 || deviation>=49 || gleam<=145 || diam<88) return [0,0,0,0]
+    const blackI=obscured/(N*16)<.055 && inside>.05 && hold>.084 && width>90 &&
+        diam>=112 && ig<13 && og<10 && gleam>=163 && deviation<=40
+    const greenI=centerSpill<=9 && faceSpill<=5 && (inside>.03 || hold>.06) &&
+        diam>=110 && n>=53 && deviation<43 && score>=.46
+    const blackO=inside>.052 && hold>.025 && n>=59 && score>=.50 &&
+        deviation<=45 && ig>=10 && og<13
+    const greenO=(inside>.05 || hold>.06) && n>=58 && diam>=95 && score>=.49
+    return [blackI ? Math.min(1,.65*ib/17) : 0, greenI ? Math.min(1,.65*ig/19) : 0,
+            blackO ? Math.min(1,.65*ob/12) : 0, greenO ? Math.min(1,.65*og/64) : 0]
+  }
+
+  function bounds([x,y,a,b,angle],w,h) {
+    const c=Math.abs(Math.cos(angle*rad)),s=Math.abs(Math.sin(angle*rad))
+    const dx=.5*(a*c+b*s),dy=.5*(b*c+a*s)
+    const x0=Math.max(0,Math.floor(x-dx)/w),y0=Math.max(0,Math.floor(y-dy)/h)
+    return [x0,y0,Math.min(1,(Math.floor(x+dx)+1)/w)-x0,Math.min(1,(Math.floor(y+dy)+1)/h)-y0]
+  }
+  const round=n=>Math.round(n*1000)/1000
+  globalThis.Rings=class Rings {
+    constructor(cv) { this.cv=cv }
+    update(src,t) {
+      const result={piston:0, inner_black:0, inner_green:0, outer_black:0, outer_green:0, box:null}
+      if (Math.min(src.rows,src.cols)<60) return result
+      const tmp=[]
+      const own=m=>{tmp.push(m);return m}
+      try {
+        const list=candidates(this.cv,src,own)
+        // Recheck the previous pose with fresh pixels if the contour is hidden.
+        // No detection score is carried over from earlier frames.
+        if (this.pose && t>this.last && t-this.last<.55) {
+          const [x,y,a,b,angle]=this.pose
+          for (const dx of [-5,0,5]) for (const dy of [-5,0,5])
+            list.push([x+dx,y+dy,a,b,angle])
+        }
+        if (!list.length) return result
+        const data=sample(this.cv,src,list,own)
+        let rank=.4
+        for (let i=0;i<list.length;i++) {
+          const offset=i*N*R*3
+          const score=shape(data,offset)
+          if (score<=.4) continue
+          const values=evidence(data,offset,list[i],score)
+          const best=Math.max(...values)
+          const value=best>=.65 ? 1.5+best+.1*score : score
+          if (value<=rank) continue
+          rank=value
+          if (best>=.65) { this.pose=list[i]; this.last=t }
+          result.box=bounds(list[i],src.cols,src.rows)
+          result.piston=round(Math.min(1,Math.max(best,score-.05)))
+          ;[result.inner_black,result.inner_green,result.outer_black,result.outer_green]=values.map(round)
+        }
+        return result
+      } finally {
+        for (let i=tmp.length-1; i>=0; i--) tmp[i].delete()
+      }
+    }
+  }
+})()

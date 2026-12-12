@@ -1,0 +1,250 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const feed=$('feed'),stage=$('viewer'),still=$('last'),canvas=document.createElement('canvas');
+const c=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+const icon=n=>'<svg aria-hidden="true"><use href="#'+n+'"/></svg>';
+const time=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':');
+const stamp=t=>time(t)+','+Math.floor((t+.00001)*10)%10;
+const text=(tag,val,cl='')=>{const e=document.createElement(tag);e.textContent=val;e.className=cl;return e};
+const scope=()=>$('mode').value;
+let worker,online=false,seq=new Sequence(),source='',stream,url,run=0,started=0,lastSeen=0,frameTime=0,frameCount=0,ticks=[];
+let timer,watchdog,preparing=false,processing=false,pendingEnd=false,alertCount=0,ac,meter,lock,peaks=[],lastPeak=-5,soundLevel=null,sim=false,results=[],lastBeep=0;
+function warn(msg=''){$('err').hidden=!msg;$('err').textContent=msg}
+function status(kind,title,desc){
+  const b=$('status');b.className=kind;b.replaceChildren(text('strong',title),text('span',desc));
+}
+function resetSequence(mode=scope()){
+  seq=new Sequence(mode,Number($('limit').value));
+  ticks=[];alertCount=frameCount=frameTime=0;sim=false;soundLevel=null;peaks=[];lastPeak=-5;
+  $('timer').textContent='00:00';$('box').hidden=true;stage.classList.remove('alert');
+}
+function enableAudio(){
+  try{const A=window.AudioContext||window.webkitAudioContext;if(A){ac??=new A();if(ac.state!=='running')ac.resume().catch(()=>{})}}catch{}
+}
+function signal(){
+  if(!($('sound').checked))return;
+  if(performance.now()-lastBeep<1000&&lastBeep)return;
+  lastBeep=performance.now();
+  try{navigator.vibrate?.([200,120,200])}catch{}
+  if(!ac){warn('Ses başlatılamadı. Ekrandaki alarmı takip edin.');return}
+  const play=()=>{
+    [880,620,880].forEach((freq,i)=>{
+      const start=ac.currentTime+i*.29,g=ac.createGain(),o=ac.createOscillator();
+      o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.21,start+.017);
+      g.gain.exponentialRampToValueAtTime(.001,start+.23);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.24);
+    });
+  };
+  if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Alarm sesi engellendi. Telefonun ses ayarını kontrol edin.'));
+}
+function render(){
+  const todo=seq.remaining(),found=Object.keys(seq.found).length;
+  $('count').textContent=found+' / '+seq.steps.length;
+  $('steps').replaceChildren();$('progress').replaceChildren();
+  seq.steps.forEach((k,i)=>{
+    if(k==='inner_black'||k==='base')$('steps').append(text('h3',k==='base'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
+    const hit=k in seq.found,missing=!hit&&(seq.done||seq.skipped.has(k));
+    const cl=hit?'ok':missing?'bad':todo[0]===k?'current':'';
+    const row=text('div','','step '+cl),mark=text('i',i+1);
+    if(hit||missing)mark.innerHTML=icon(hit?'done':'close');
+    row.append(mark,text('span',LABEL[k]),text('small',hit?stamp(seq.found[k]):missing?'Görülmedi':cl==='current'?'Sırada':'—'));
+    $('steps').append(row);$('progress').append(text('i','',cl));
+  });
+  const alarms=seq.events.filter(e=>e.kind==='alarm');
+  stage.classList.toggle('alert',!!alarms.length);
+  if(alarms.length>alertCount){signal();alertCount=alarms.length}
+  if(sim){
+    status('alarm','Deneme alarmı · Sağa dönüş eksik','Örnek senaryoda kol yalnızca sola çevrildi. Bu bir kamera sonucu değildir.');
+  }else if(alarms.length){
+    const last=alarms[alarms.length-1];
+    const reason=seq.flags.has('no_tool')?'Aparat kullanımı doğrulanamadı. '+(found<4&&seq.mode==='full'?'Halka adımlarını da kontrol edin.':'Tabanı ve iki yönde dönüşü kontrol edin.'):last.message;
+    status('alarm','Alarm · Kontrol gerekli',reason);
+    if(source){$('tag').textContent='Alarm · '+(seq.flags.has('slow')?'Düşük hız':'Kontrol edin')}
+  }else if(!todo.length)status('review','Adımlar gözlendi','Parça adedi ve tam oturma için fiziksel kontrol yapın.');
+  else if(source)status('','Sıradaki · '+(todo[0]==='cw'?'Sağa ve sola dönüş':LABEL[todo[0]]),'Adım başına bekleme süresi '+seq.timeout+' sn. İşlem bittiğinde çevrimi bitirin.');
+  else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Tabanı ve kolun iki yöndeki hareketini net gösterin.':'Siyah O-ringi yeşil teflonla örtmeden önce kameraya gösterin.');
+  $('log').replaceChildren();$('history').hidden=!seq.events.length&&!results.length;
+  for(const e of [...seq.events].reverse()){
+    const row=text('div','','event '+e.kind);row.append(text('small',stamp(e.t)),text('span',e.message));$('log').append(row);
+  }
+  $('save').disabled=!results.length||!!source;
+  $('mode').disabled=!!source||preparing;$('prefs').disabled=!!source||preparing;
+  $('finish').hidden=!source;$('extras').hidden=!!source;$('start').hidden=!!source;
+  $('start').disabled=$('choose').disabled=!online||preparing;
+  $('trial').disabled=preparing;
+  $('start').querySelector('span').textContent=preparing?'Kamera bekleniyor…':seq.done&&!sim?'Yeni çevrim başlat':'Kamerayı başlat';
+}
+function fit(){
+  const w=feed.hidden?still.width:feed.videoWidth,h=feed.hidden?still.height:feed.videoHeight;
+  if(!w||!h)return;
+  const factor=Math.min(stage.clientWidth/w,stage.clientHeight/h);
+  $('surface').style.width=w*factor+'px';$('surface').style.height=h*factor+'px';
+}
+new ResizeObserver(fit).observe(stage);feed.onloadedmetadata=fit;
+function box(b){
+  $('box').hidden=!b;
+  if(!b)return;
+  const [x,y,w,h]=b,clipped=[x,y,Math.min(w,1-x),Math.min(h,1-y)];
+  ['left','top','width','height'].forEach((k,i)=>$('box').style[k]=Math.max(0,clipped[i])*100+'%');
+}
+function idle(){
+  feed.hidden=true;still.hidden=true;$('surface').hidden=true;$('blueprint').hidden=false;
+  $('tag').textContent='Kamera kapalı';$('quality').textContent=online?'Analiz hazır':'Analiz yükleniyor…';
+}
+function focusMode(on){document.body.classList.toggle('focus',on);fit()}
+$('zoom').onclick=()=>focusMode(!document.body.classList.contains('focus'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')focusMode(false)});
+$('mode').onchange=()=>{warn();resetSequence();idle();render()};
+$('guide').onclick=()=>$('guideD').showModal();
+$('prefs').onclick=()=>$('settingsD').showModal();
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('trial').onclick=()=>{
+  enableAudio();warn();idle();resetSequence('fixture');sim=true;
+  let t=0;
+  for(const k of ['base','loaded','cap','ccw'])for(let i=0;i<7;i++)seq.observe(t+=.1,{[k]:1,...(k==='ccw'?{cap:1}:{})});
+  seq.close(t,'Deneme');$('tag').textContent='Alarm denemesi';$('quality').textContent=$('sound').checked?'Ses testi':'Ses kapalı';
+  render();
+};
+function release(){
+  clearTimeout(timer);clearInterval(watchdog);processing=false;pendingEnd=false;
+  if(stream){stream.getTracks().forEach(k=>{k.onended=null;k.stop()});stream=null}
+  feed.onended=feed.onerror=feed.onloadeddata=null;
+  feed.pause();feed.srcObject=null;feed.removeAttribute('src');feed.load();
+  if(url){URL.revokeObjectURL(url);url=null}
+  lock?.release().catch(()=>{});lock=null;
+  meter?.disconnect();meter=null;
+}
+function finish(reason='Çevrim sonu',error=''){
+  if(!source)return;
+  const kind=source;source='';run++;focusMode(false);
+  if(error)seq.alert(frameTime,'input',error);
+  seq.close(frameTime,reason);
+  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount});
+  if(results.length>20)results.shift();
+  if(frameCount){
+    still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);
+    still.hidden=false;feed.hidden=true;
+  }else idle();
+  stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
+  $('tag').textContent=seq.flags.size?'Alarm · Çevrim bitti':'Çevrim bitti';
+  $('quality').textContent=frameCount+' kare';$('timer').textContent=time(frameTime);fit();render();
+}
+$('finish').onclick=()=>finish();
+function failEngine(){
+  if(source)finish('İşlem kesildi','Analiz motoru durdu.');
+  worker?.terminate();worker=null;online=false;render();
+  $('quality').textContent='Motor başlatılamadı';warn('Analiz yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yeniden açın.');
+}
+function loadEngine(){
+  try{
+    worker=new Worker('engine.js');worker.onerror=failEngine;
+    worker.onmessage=({data:d})=>{
+      if(d.kind==='error'){console.error(d.detail);failEngine();return}
+      if(d.kind==='ready'){online=true;if(!sim)$('quality').textContent='Analiz hazır';render();return}
+      if(!source||d.id!==run)return;
+      processing=false;frameCount++;frameTime=d.t;lastSeen=performance.now();
+      const old=seq.events.length;
+      if(d.frozen)seq.alert(d.t,'frozen','Görüntü dondu. Kamerayı kontrol edin.');
+      ticks.push(d.t);while(ticks.length>2&&d.t-ticks[1]>3)ticks.shift();
+      const elapsed=d.t-ticks[0],hz=elapsed?(ticks.length-1)/elapsed:0;
+      if(elapsed>2.3&&hz<7.45)seq.alert(d.t,'slow','Kare hızı düşük. Dönüşler kaçabilir. Diğer uygulamaları kapatıp tekrar deneyin.');
+      seq.observe(d.t,d.scores,d.blocked||d.frozen);
+      box(d.box);$('timer').textContent=time(d.t);
+      const quality=elapsed<.55?'Analiz ediliyor':hz.toFixed(1).replace('.',',')+' Hz';
+      $('quality').textContent=(d.blocked?'Kadrajı kontrol edin':quality)+(soundLevel===null?'':' · '+soundLevel+' dBFS');
+      if(seq.events.length!==old)render();
+      if(pendingEnd){finish('Video sonu');return}
+      schedule();
+    };
+  }catch{failEngine()}
+}
+function measure(t){
+  if(!meter)return;
+  const f=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(f);
+  let v=0;for(const x of f)v+=x*x;
+  soundLevel=Math.max(-96,Math.round(10*Math.log10(v/f.length+1e-10)));
+  if(peaks.length>=6&&t-lastPeak>=.4&&soundLevel>-33&&soundLevel>[...peaks].sort((a,b)=>a-b)[Math.floor(peaks.length/2)]+9){
+    lastPeak=t;seq.event(t,'sound','peak','Ani ses yükselişi · '+soundLevel+' dBFS');render();
+  }
+  peaks.push(soundLevel);if(peaks.length>24)peaks.shift();
+}
+let nextTime=0;
+function schedule(){
+  if(!source||processing)return;
+  clearTimeout(timer);
+  const t=source==='file'?feed.currentTime:(performance.now()-started)/1000;
+  const delay=source==='file'?Math.min(16,(nextTime-t)*1000/feed.playbackRate):(nextTime-t)*1000;
+  timer=setTimeout(grab,Math.max(1,delay));
+}
+function grab(){
+  if(!source||processing)return;
+  if(feed.readyState<2||feed.videoWidth<1){timer=setTimeout(grab,35);return}
+  const t=source==='file'?feed.currentTime:(performance.now()-started)/1000;
+  if(t+.002<nextTime){schedule();return}
+  if(frameCount&&t-frameTime>1.4)seq.alert(t,'gap','Görüntü akışında kesinti algılandı.');
+  nextTime=Math.max(nextTime+.1,t+.075);
+  const scale=624/Math.max(feed.videoWidth,feed.videoHeight);
+  const w=Math.round(feed.videoWidth*scale),h=Math.round(feed.videoHeight*scale);
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;fit()}
+  try{
+    c.drawImage(feed,0,0,w,h);measure(t);
+    const rgba=c.getImageData(0,0,w,h).data.buffer;
+    processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba},[rgba]);
+  }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
+}
+async function begin(file){
+  if(!online||source||preparing)return;
+  enableAudio();warn();preparing=true;render();
+  let silent=false;
+  try{
+    feed.muted=true;feed.playsInline=true;feed.hidden=false;still.hidden=true;
+    $('surface').hidden=false;$('blueprint').hidden=true;
+    if(file){
+      url=URL.createObjectURL(file);feed.src=url;feed.playbackRate=.65;
+    }else{
+      if(!navigator.mediaDevices?.getUserMedia)throw Error('Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
+      const video={facingMode:{ideal:$('facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
+      try{stream=await navigator.mediaDevices.getUserMedia({video,audio:$('mic').checked})}
+      catch(e){if(!$('mic').checked)throw e;stream=await navigator.mediaDevices.getUserMedia({video,audio:false});silent=true}
+      if(stream.getAudioTracks().length&&ac){
+        meter=ac.createAnalyser();meter.fftSize=2048;ac.createMediaStreamSource(stream).connect(meter);
+      }
+      feed.srcObject=stream;feed.playbackRate=1;
+    }
+    await feed.play();
+    if(file)feed.playbackRate=.65;
+    if(document.hidden)throw Error('Başlatırken ekranı açık tutun.');
+    resetSequence();source=file?'file':'live';run++;const id=run;
+    started=lastSeen=performance.now();nextTime=0;
+    if(silent)warn('Mikrofon açılamadı. Kamera analizi sürüyor.');
+    if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
+    stage.classList.add('active');$('tag').textContent=file?'Video analizi':'Canlı';
+    if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
+    feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
+    feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};
+    worker.postMessage({kind:'start',mode:seq.mode});
+    watchdog=setInterval(()=>{if(source&&id===run&&performance.now()-lastSeen>4100)finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
+    if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(id===run&&source)lock=w;else w.release()}).catch(()=>{});
+    fit();grab();
+  }catch(e){
+    release();idle();
+    warn(({NotAllowedError:'Kamera izni gerekiyor. Site ayarlarından kameraya izin verin.',NotFoundError:'Kamera bulunamadı. Tarayıcıyı ve cihazı kontrol edin.',NotReadableError:'Kamera meşgul. Diğer kamera uygulamalarını kapatın.',NotSupportedError:'Video biçimi desteklenmiyor. MP4 deneyin.'})[e.name]||e.message);
+  }finally{preparing=false;render()}
+}
+$('start').onclick=()=>begin(null);
+$('choose').onclick=()=>{enableAudio();$('file').click()};
+$('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)begin(f)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&source)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
+window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
+$('save').onclick=()=>{
+  const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç']];
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Alarm':'Fiziksel kontrol'])});
+  const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
+  link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+idle();render();loadEngine();
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+    $('offline').textContent='Çevrimdışı kullanım hazır.';
+  }).catch(()=>{$('offline').textContent='Çevrimdışı kullanım hazırlanamadı.'});
+}

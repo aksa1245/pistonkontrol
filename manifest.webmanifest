@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "PistonKontrol",
+  "short_name": "PistonKontrol",
+  "description": "Piston montajını kamerayla izler, eksik adımda sesli alarm verir. Görüntü cihazdan çıkmaz.",
+  "lang": "tr",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0c2434",
+  "background_color": "#0c2434",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
