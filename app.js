@@ -8,30 +8,33 @@ const stamp=t=>time(t)+','+Math.floor((t+.00001)*10)%10;
 const text=(tag,val,cl='')=>{const e=document.createElement(tag);e.textContent=val;e.className=cl;return e};
 const scope=()=>$('mode').value;
 let worker,online=false,seq=new Sequence(),source='',stream,url,run=0,started=0,lastSeen=0,frameTime=0,frameCount=0,ticks=[];
-let timer,watchdog,preparing=false,processing=false,pendingEnd=false,alertCount=0,ac,meter,lock,peaks=[],lastPeak=-5,soundLevel=null,sim=false,results=[],lastBeep=0;
-function warn(msg=''){$('err').hidden=!msg;$('err').textContent=msg}
+let timer,watchdog,preparing=false,processing=false,pendingEnd=false,alertCount=0,ac,meter,lock,peaks=[],lastPeak=-5,soundLevel=null,sim=false,results=[],lastBeep=0,msList=[],slowSince=null,ringPhase=false,prevT=null,gapMax=0,gapLong=0,note='',wide=false;
+function warn(msg=''){note=msg;show()}
+function show(){const m=wide?'Telefonu dik tutun. Analiz dik görüntüye göre ayarlı.':note;$('err').hidden=!m;$('err').textContent=m}
+function orient(){wide=!!source&&feed.videoWidth>feed.videoHeight;show()}
 function status(kind,title,desc){
   const b=$('status');b.className=kind;b.replaceChildren(text('strong',title),text('span',desc));
 }
 function resetSequence(mode=scope()){
   seq=new Sequence(mode,Number($('limit').value));
-  ticks=[];alertCount=frameCount=frameTime=0;sim=false;soundLevel=null;peaks=[];lastPeak=-5;
+  ticks=[];msList=[];slowSince=prevT=null;gapMax=gapLong=0;ringPhase=seq.remaining().some(k=>MODES.rings.includes(k));alertCount=frameCount=frameTime=0;sim=false;soundLevel=null;peaks=[];lastPeak=-5;
   $('timer').textContent='00:00';$('box').hidden=true;stage.classList.remove('alert');
 }
 function enableAudio(){
   try{const A=window.AudioContext||window.webkitAudioContext;if(A){ac??=new A();if(ac.state!=='running')ac.resume().catch(()=>{})}}catch{}
+  try{if(navigator.audioSession)navigator.audioSession.type=$('mic').checked?'auto':'playback'}catch{}
 }
 function signal(){
   if(!($('sound').checked))return;
-  if(performance.now()-lastBeep<1000&&lastBeep)return;
+  if(performance.now()-lastBeep<2000&&lastBeep)return;
   lastBeep=performance.now();
   try{navigator.vibrate?.([200,120,200])}catch{}
   if(!ac){warn('Ses başlatılamadı. Ekrandaki alarmı takip edin.');return}
   const play=()=>{
-    [880,620,880].forEach((freq,i)=>{
+    [1760,1320,1760,1760,1320,1760].forEach((freq,i)=>{
       const start=ac.currentTime+i*.29,g=ac.createGain(),o=ac.createOscillator();
-      o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.21,start+.017);
-      g.gain.exponentialRampToValueAtTime(.001,start+.23);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.24);
+      o.type='square';o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.8,start+.017);
+      g.gain.setValueAtTime(.8,start+.2);g.gain.exponentialRampToValueAtTime(.001,start+.23);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.24);
     });
   };
   if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Alarm sesi engellendi. Telefonun ses ayarını kontrol edin.'));
@@ -107,7 +110,7 @@ $('trial').onclick=()=>{
 function release(){
   clearTimeout(timer);clearInterval(watchdog);processing=false;pendingEnd=false;
   if(stream){stream.getTracks().forEach(k=>{k.onended=null;k.stop()});stream=null}
-  feed.onended=feed.onerror=feed.onloadeddata=null;
+  feed.onended=feed.onerror=feed.onloadeddata=feed.onresize=null;wide=false;show();
   feed.pause();feed.srcObject=null;feed.removeAttribute('src');feed.load();
   if(url){URL.revokeObjectURL(url);url=null}
   lock?.release().catch(()=>{});lock=null;
@@ -118,7 +121,8 @@ function finish(reason='Çevrim sonu',error=''){
   const kind=source;source='';run++;focusMode(false);
   if(error)seq.alert(frameTime,'input',error);
   seq.close(frameTime,reason);
-  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount});
+  const hz=frameTime>0?Math.round(frameCount/frameTime*10)/10:0,sorted=[...msList].sort((a,b)=>a-b),pick=p=>sorted.length?Math.round(sorted[Math.floor(sorted.length*p)]):0;
+  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount,hz,ms:pick(.5),p90:pick(.9),gapMax:Math.round(gapMax),gapLong});
   if(results.length>20)results.shift();
   if(frameCount){
     still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);
@@ -126,7 +130,7 @@ function finish(reason='Çevrim sonu',error=''){
   }else idle();
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Alarm · Çevrim bitti':'Çevrim bitti';
-  $('quality').textContent=frameCount+' kare';$('timer').textContent=time(frameTime);fit();render();
+  $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
 }
 $('finish').onclick=()=>finish();
 function failEngine(){
@@ -139,15 +143,18 @@ function loadEngine(){
     worker=new Worker('engine.js');worker.onerror=failEngine;
     worker.onmessage=({data:d})=>{
       if(d.kind==='error'){console.error(d.detail);failEngine();return}
-      if(d.kind==='ready'){online=true;if(!sim)$('quality').textContent='Analiz hazır';render();return}
+      if(d.kind==='ready'){online=true;if(!sim)$('quality').textContent='Analiz hazır';render();offlineSetup();return}
       if(!source||d.id!==run)return;
       processing=false;frameCount++;frameTime=d.t;lastSeen=performance.now();
+      if(d.ms>=0){msList.push(d.ms);if(msList.length>600)msList.shift()}
+      if(prevT!==null){const gap=(d.t-prevT)*1000;gapMax=Math.max(gapMax,gap);if(gap>280)gapLong++}prevT=d.t;
       const old=seq.events.length;
       if(d.frozen)seq.alert(d.t,'frozen','Görüntü dondu. Kamerayı kontrol edin.');
       ticks.push(d.t);while(ticks.length>2&&d.t-ticks[1]>3)ticks.shift();
       const elapsed=d.t-ticks[0],hz=elapsed?(ticks.length-1)/elapsed:0;
-      if(elapsed>2.3&&hz<7.45)seq.alert(d.t,'slow','Kare hızı düşük. Dönüşler kaçabilir. Diğer uygulamaları kapatıp tekrar deneyin.');
+      if(seq.remaining().length&&elapsed>2.3&&hz<(ringPhase?6:7.45)){slowSince??=d.t;if(d.t-slowSince>=1.5)seq.alert(d.t,'slow','Kare hızı düşük. Adımlar kaçabilir. Diğer uygulamaları kapatıp tekrar deneyin.')}else slowSince=null;
       seq.observe(d.t,d.scores,d.blocked||d.frozen);
+      const rp=seq.remaining().some(k=>MODES.rings.includes(k));if(ringPhase&&!rp){ticks=[d.t];slowSince=null}ringPhase=rp;
       box(d.box);$('timer').textContent=time(d.t);
       const quality=elapsed<.55?'Analiz ediliyor':hz.toFixed(1).replace('.',',')+' Hz';
       $('quality').textContent=(d.blocked?'Kadrajı kontrol edin':quality)+(soundLevel===null?'':' · '+soundLevel+' dBFS');
@@ -190,7 +197,7 @@ function grab(){
   try{
     c.drawImage(feed,0,0,w,h);measure(t);
     const rgba=c.getImageData(0,0,w,h).data.buffer;
-    processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba},[rgba]);
+    processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,rings:seq.remaining().some(k=>MODES.rings.includes(k))},[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
 }
 async function begin(file){
@@ -219,6 +226,7 @@ async function begin(file){
     started=lastSeen=performance.now();nextTime=0;
     if(silent)warn('Mikrofon açılamadı. Kamera analizi sürüyor.');
     if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
+    feed.onresize=orient;orient();
     stage.classList.add('active');$('tag').textContent=file?'Video analizi':'Canlı';
     if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
@@ -238,14 +246,16 @@ $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)begin
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&source)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
 window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
-  const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç']];
-  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Alarm':'Fiziksel kontrol'])});
+  const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Cihaz']];
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Alarm':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,navigator.userAgent])});
   const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
 idle();render();loadEngine();
-if('serviceWorker' in navigator){
+let swDone=false;
+function offlineSetup(){
+  if(swDone||!('serviceWorker' in navigator))return;swDone=true;
   navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
     $('offline').textContent='Çevrimdışı kullanım hazır.';
   }).catch(()=>{$('offline').textContent='Çevrimdışı kullanım hazırlanamadı.'});

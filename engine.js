@@ -41,21 +41,21 @@ onmessage=({data:d})=>{
     if(d.kind==='start'){reset(d.mode);return}
     if(d.kind==='stop'){fixture?.destroy();fixture=rings=scene=old=null;return}
     if(d.kind!=='frame'||!scene)return;
-    const {w,h,t,id}=d,bytes=new Uint8ClampedArray(d.rgba);
+    const t0=performance.now(),{w,h,t,id}=d,bytes=new Uint8ClampedArray(d.rgba);
     const {blocked,frozen}=health(bytes,w,h,t);
     let a={},b={};
     if(!blocked&&!frozen){
       src=new cvapi.Mat(h,w,cvapi.CV_8UC4);
       src.data.set(bytes);
       if(frameNo++%2===0)lastContext=scene.update(src,t);
-      if(rings)a=rings.update(src,t);
+      if(rings&&d.rings!==false)a=rings.update(src,t);
       if(fixture)b=fixture.update(src,t);
     }
     const tool=['base','loaded','cap','cw','ccw'].some(k=>b[k]>=.65);
     const part=['piston','inner_black','outer_black','inner_green','outer_green'].some(k=>a[k]>=.65);
     const box=tool?b.box:part?a.box:null;
     const scores={...lastContext,...a,...b};delete scores.box;
-    postMessage({kind:'result',id,t,scores,box,blocked,frozen});
+    postMessage({kind:'result',id,t,scores,box,blocked,frozen,ms:Math.round((performance.now()-t0)*10)/10});
   } catch(e){failed(e)} finally{src?.delete()}
 };
 init();
