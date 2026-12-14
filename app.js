@@ -65,6 +65,8 @@ function signal(){
 }
 function render(){
   const todo=seq.remaining(),found=Object.keys(seq.found).length;
+  // Hedef çerçevesi yalnızca sıradaki adım alıştırma aparatı adımıyken görünür.
+  $('target').hidden=!(source&&MODES.fixture.includes(todo[0]));
   $('count').textContent=found+' / '+seq.steps.length;
   $('steps').replaceChildren();$('progress').replaceChildren();
   seq.steps.forEach((k,i)=>{
@@ -251,7 +253,7 @@ async function begin(file){
     }
     await feed.play();
     if(file)feed.playbackRate=.65;
-    applyZoom();$('target').hidden=false;
+    applyZoom();
     if(document.hidden)throw Error('Başlatırken ekranı açık tutun.');
     resetSequence();source=file?'file':'live';run++;const id=run;
     started=lastSeen=performance.now();nextTime=0;
