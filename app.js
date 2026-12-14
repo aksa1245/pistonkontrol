@@ -214,7 +214,7 @@ async function begin(file){
       url=URL.createObjectURL(file);feed.src=url;feed.playbackRate=.65;
     }else{
       if(!navigator.mediaDevices?.getUserMedia)throw Error('Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
-      const video={facingMode:{ideal:$('facing').value},width:{ideal:960},height:{ideal:540},frameRate:{ideal:30}};
+      const video={facingMode:{ideal:$('facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
       try{stream=await navigator.mediaDevices.getUserMedia({video,audio:$('mic').checked})}
       catch(e){if(!$('mic').checked)throw e;stream=await navigator.mediaDevices.getUserMedia({video,audio:false});silent=true}
       if(stream.getAudioTracks().length&&ac){
