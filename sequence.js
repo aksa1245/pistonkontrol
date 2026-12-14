@@ -16,14 +16,10 @@
   const round = x => Math.round(x * 100) / 100;
 
   class Sequence {
-    constructor(mode = "full", timeout = 75) {
+    constructor(mode = "full") {
       if (!Array.isArray(modes[mode])) throw new RangeError("Geçersiz kontrol modu.");
-      if (!(Number(timeout) > 0 && Number.isFinite(Number(timeout)))) {
-        throw new RangeError("Adım süresi pozitif olmalı.");
-      }
       this.mode = mode;
       this.steps = modes[mode];
-      this.timeout = Number(timeout);
       this.found = {};
       this.events = [];
       this.flags = new Set();
@@ -84,8 +80,8 @@
         while (q.length && t - q[0] > (turn ? .82 : .61)) q.shift();
         if (obscured || !(scores[key] >= .65)) continue;
         if (!q.length || t - q[q.length - 1] > .038) q.push(t);
-        const required = key === "base" ? 5 : (turn || rings.includes(key)) ? 2 : 3;
-        if (q.length >= required) hot.add(key);
+        // Sıradaki adım tek net karede onaylanır; düşük kare hızında da adım kaçmaz.
+        if (q.length >= 1) hot.add(key);
       }
 
       // Kit, avadanlık ve askı yalnızca yardımcı bilgi sağlar.
@@ -102,9 +98,6 @@
       const pending = this.remaining();
       if (!pending.length) return;
       const next = pending[0];
-      if (t - this.changed >= this.timeout) {
-        this.alert(t, "wait_" + next, "Süre aşıldı · " + label[next] + " görülmedi.");
-      }
       if (directions.includes(next)) {
         // İki yönün sırası serbesttir. İz kaybolduktan sonra dönüşler birleştirilmez.
         if (this.last_turn === null) this.last_turn = this.found.cap;
@@ -124,7 +117,7 @@
       }
       for (let i = 1; i < pending.length; i++) {
         const later = pending[i];
-        if (directions.includes(later) || !hot.has(later) || this.samples[later].length < 3) continue;
+        if (directions.includes(later) || !hot.has(later) || this.samples[later].length < 2) continue;
         if (later === "base" && rings.includes(next)) continue;
         for (const k of pending.slice(0, i)) this.skipped.add(k);
         this.alert(t, "order_" + next, "Sıra kontrolü · " + label[later] +

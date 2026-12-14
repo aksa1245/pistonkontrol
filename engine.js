@@ -1,6 +1,6 @@
 /* OpenCV runs in this worker. No video, audio or detection results leave the device. */
 'use strict';
-let cvapi, rings, fixture, scene, old, frozenSince, frameNo=0, lastContext={};
+let cvapi, rings, fixture, scene, old, frozenSince, frameNo=0, lastContext={}, sharpen=false;
 function init() {
   try {
     importScripts('opencv.js','rings.js','fixture.js','context.js');
@@ -36,9 +36,9 @@ function health(data,w,h,t) {
   return {blocked:Math.sqrt(Math.max(0,sq/n-(mean/n)**2))<7||mean/n<12,frozen:frozenSince!==null&&t-frozenSince>2.5};
 }
 onmessage=({data:d})=>{
-  let src;
+  let src,soft;
   try {
-    if(d.kind==='start'){reset(d.mode);return}
+    if(d.kind==='start'){reset(d.mode);sharpen=!!d.sharpen;return}
     if(d.kind==='stop'){fixture?.destroy();fixture=rings=scene=old=null;return}
     if(d.kind!=='frame'||!scene)return;
     const t0=performance.now(),{w,h,t,id}=d,bytes=new Uint8ClampedArray(d.rgba);
@@ -47,7 +47,13 @@ onmessage=({data:d})=>{
     if(!blocked&&!frozen){
       src=new cvapi.Mat(h,w,cvapi.CV_8UC4);
       src.data.set(bytes);
-      if(frameNo++%2===0)lastContext=scene.update(src,t);
+      if(sharpen){
+        // Bulanık kamera: keskinleştirme maskesi (görüntü - bulanık kopya) ile kenarları belirginleştir.
+        soft=new cvapi.Mat();
+        cvapi.blur(src,soft,new cvapi.Size(5,5));
+        cvapi.addWeighted(src,1.8,soft,-.8,0,src);
+      }
+      if(frameNo++%4===0)lastContext=scene.update(src,t);
       if(rings&&d.rings!==false)a=rings.update(src,t);
       if(fixture)b=fixture.update(src,t);
     }
@@ -56,6 +62,6 @@ onmessage=({data:d})=>{
     const box=tool?b.box:part?a.box:null;
     const scores={...lastContext,...a,...b};delete scores.box;
     postMessage({kind:'result',id,t,scores,box,blocked,frozen,ms:Math.round((performance.now()-t0)*10)/10});
-  } catch(e){failed(e)} finally{src?.delete()}
+  } catch(e){failed(e)} finally{src?.delete();soft?.delete()}
 };
 init();
