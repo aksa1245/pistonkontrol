@@ -8,7 +8,7 @@
   const modes = Object.freeze({full: Object.freeze([...rings, ...tools]), rings, fixture: tools});
   const label = Object.freeze({
     inner_black: "İç siyah O-ring", inner_green: "İç yeşil teflon",
-    outer_black: "Dış siyah O-ring", outer_green: "Dış yeşil teflon",
+    outer_black: "Dış kahverengi O-ring", outer_green: "Dış yeşil teflon",
     base: "Aparat tabanı tezgahta", loaded: "Piston taban üzerinde",
     cap: "Ek aparat piston üzerinde", cw: "Sağa dönüş", ccw: "Sola dönüş",
     kit: "Kit arabası", supply: "Avadanlık", holder: "Ek aparat askısı"
