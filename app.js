@@ -12,6 +12,27 @@ let timer,watchdog,preparing=false,processing=false,pendingEnd=false,alertCount=
 // Bulanık kamera tercihi bu cihazda hatırlanır.
 try{$('soft').checked=localStorage.getItem('pk-soft')==='1'}catch{}
 $('soft').onchange=()=>{try{localStorage.setItem('pk-soft',$('soft').checked?'1':'0')}catch{}};
+// Yakınlaştırma: kamera destekliyorsa donanım zoom'u, yoksa görüntünün ortası kesilerek dijital zoom.
+// Dijital zoom'da analiz de aynı kesilmiş görüntüyü kullanır; ekranda görünen ile analiz edilen aynıdır.
+let mag=1,hwZoom=null;
+try{mag=Math.min(3,Math.max(1,Number(localStorage.getItem('pk-zoom'))||1))}catch{}
+function digitalZoom(){return stream&&hwZoom?1:mag}
+function applyZoom(){
+  $('magLevel').value=mag;$('magVal').textContent=mag.toFixed(1).replace('.',',')+'×';
+  const track=stream?.getVideoTracks()[0];
+  if(track&&hwZoom){
+    feed.style.transform='';
+    track.applyConstraints({advanced:[{zoom:Math.min(hwZoom.max,Math.max(hwZoom.min,mag))}]}).catch(()=>{});
+  }else feed.style.transform=mag>1?'scale('+mag+')':'';
+}
+function setZoom(z){
+  mag=Math.round(Math.min(3,Math.max(1,z))*10)/10;
+  try{localStorage.setItem('pk-zoom',String(mag))}catch{}
+  applyZoom();
+}
+$('magLevel').oninput=()=>setZoom(Number($('magLevel').value));
+$('magOut').onclick=()=>setZoom(mag-.2);
+$('magIn').onclick=()=>setZoom(mag+.2);
 function warn(msg=''){note=msg;show()}
 function show(){const m=wide?'Telefonu dik tutun. Analiz dik görüntüye göre ayarlı.':note;$('err').hidden=!m;$('err').textContent=m}
 function orient(){wide=!!source&&feed.videoWidth>feed.videoHeight;show()}
@@ -84,6 +105,9 @@ function fit(){
   if(!w||!h)return;
   const factor=Math.min(stage.clientWidth/w,stage.clientHeight/h);
   $('surface').style.width=w*factor+'px';$('surface').style.height=h*factor+'px';
+  // Hedef çerçevesi: kısa kenarın %40'ı. Halka ve aparat tanıma bu büyüklüğe göre ayarlı.
+  const side=Math.round(.4*Math.min(w,h)*factor)+'px';
+  $('target').style.width=side;$('target').style.height=side;
 }
 new ResizeObserver(fit).observe(stage);feed.onloadedmetadata=fit;
 function box(b){
@@ -118,6 +142,7 @@ function release(){
   if(url){URL.revokeObjectURL(url);url=null}
   lock?.release().catch(()=>{});lock=null;
   meter?.disconnect();meter=null;
+  hwZoom=null;feed.style.transform='';$('target').hidden=true;
 }
 function finish(reason='Çevrim sonu',error=''){
   if(!source)return;
@@ -125,7 +150,7 @@ function finish(reason='Çevrim sonu',error=''){
   if(error)seq.alert(frameTime,'input',error);
   seq.close(frameTime,reason);
   const hz=frameTime>0?Math.round(frameCount/frameTime*10)/10:0,sorted=[...msList].sort((a,b)=>a-b),pick=p=>sorted.length?Math.round(sorted[Math.floor(sorted.length*p)]):0;
-  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount,hz,ms:pick(.5),p90:pick(.9),gapMax:Math.round(gapMax),gapLong,soft:softRun});
+  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount,hz,ms:pick(.5),p90:pick(.9),gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'× '+(hwZoom?'kamera':'dijital')});
   if(results.length>20)results.shift();
   if(frameCount){
     still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);
@@ -194,11 +219,12 @@ function grab(){
     seq.alert(t,'gap','Görüntü akışında kesinti algılandı.');render();
   }
   nextTime=Math.max(nextTime+.1,t+.075);
-  const scale=624/Math.max(feed.videoWidth,feed.videoHeight);
-  const w=Math.round(feed.videoWidth*scale),h=Math.round(feed.videoHeight*scale);
+  const dz=digitalZoom(),vw=feed.videoWidth,vh=feed.videoHeight,sw=vw/dz,sh=vh/dz;
+  const scale=624/Math.max(sw,sh);
+  const w=Math.round(sw*scale),h=Math.round(sh*scale);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;fit()}
   try{
-    c.drawImage(feed,0,0,w,h);measure(t);
+    c.drawImage(feed,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);measure(t);
     const rgba=c.getImageData(0,0,w,h).data.buffer;
     processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,rings:seq.remaining().some(k=>MODES.rings.includes(k))},[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
@@ -221,9 +247,11 @@ async function begin(file){
         meter=ac.createAnalyser();meter.fftSize=2048;ac.createMediaStreamSource(stream).connect(meter);
       }
       feed.srcObject=stream;feed.playbackRate=1;
+      try{const z=stream.getVideoTracks()[0].getCapabilities?.().zoom;if(z&&z.max>z.min)hwZoom={min:z.min,max:z.max}}catch{}
     }
     await feed.play();
     if(file)feed.playbackRate=.65;
+    applyZoom();$('target').hidden=false;
     if(document.hidden)throw Error('Başlatırken ekranı açık tutun.');
     resetSequence();source=file?'file':'live';run++;const id=run;
     started=lastSeen=performance.now();nextTime=0;
@@ -250,13 +278,13 @@ $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)begin
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&source)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
 window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
-  const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Cihaz']];
-  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Alarm':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',navigator.userAgent])});
+  const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Alarm':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
   const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
-idle();render();loadEngine();
+applyZoom();idle();render();loadEngine();
 let swDone=false;
 function offlineSetup(){
   if(swDone||!('serviceWorker' in navigator))return;swDone=true;

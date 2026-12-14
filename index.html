@@ -38,7 +38,7 @@
 <div class="layout">
 <div class="left">
 <section class="viewer" id="viewer">
-  <div id="surface" hidden><video id="feed" playsinline muted disablepictureinpicture></video><canvas id="last" hidden></canvas><div id="box" hidden></div></div>
+  <div id="surface" hidden><video id="feed" playsinline muted disablepictureinpicture></video><canvas id="last" hidden></canvas><div id="box" hidden></div><div id="target" hidden><span>Parçayı çerçeveye sığdırın</span></div></div>
   <div id="blueprint">
     <svg viewBox="0 0 360 250" role="img" aria-label="Piston, iç ve dış sızdırmazlık halkaları">
     <defs>
@@ -68,6 +68,7 @@
   <div class="top"><span class="tag" id="tag">Kamera kapalı</span><button id="zoom" aria-label="Görüntüyü büyüt"><svg><use href="#expand"/></svg></button></div>
   <div class="bottom"><span id="quality">Motor yükleniyor…</span><span id="timer">00:00</span></div>
 </section>
+<div class="mag"><button id="magOut" aria-label="Uzaklaştır">−</button><input id="magLevel" type="range" min="1" max="3" step="0.1" value="1" aria-label="Yakınlaştırma"><button id="magIn" aria-label="Yakınlaştır">+</button><span id="magVal">1,0×</span></div>
 <div class="primaryRow">
 <button id="start" class="primary" disabled><svg><use href="#camera"/></svg><span>Kamerayı başlat</span></button>
 <button id="finish" hidden class="danger"><svg><use href="#stop"/></svg>Çevrimi bitir</button>
