@@ -5,7 +5,8 @@
   const directions = ["cw", "ccw"];
   // Aparat tabanının tezgâha konması adımı kaldırıldı (kullanıcı kararı): aparat bölümü piston yerleşmesiyle başlar.
   // "Ek aparat piston üzerinde" adımı da kaldırıldı: piston yerleşir, ardından sağa ve sola dönüş.
-  const tools = Object.freeze(["loaded", ...directions]);
+  // 16.12.2026 (kullanıcı): "Ek aparat piston üzerinde" adımı geri eklendi; dönüşler ondan sonra sayılır.
+  const tools = Object.freeze(["loaded", "cap", ...directions]);
   const context = ["kit", "supply", "holder"];
   // Dış kahverengi conta 1 saniye içinde en az 3 karede görülmeli. İç siyah O-ring pistona geldiği ilk karede onaylanır.
   const steady = new Set(["outer_black"]);
@@ -33,6 +34,8 @@
       this.start = this.changed = 0;
       this.last = this.occluded = this.last_turn = this.finished_at = null;
       this.done = this.frozen = false;
+      this.teflon_last = null;
+      this.hands_times = [];
     }
 
     event(t, kind, key, message, data = {}) {
@@ -78,6 +81,11 @@
         this.alert(t, "vision", "Görüntü kapalı veya ayrıntı yetersiz. Kamerayı kontrol edin.");
       }
 
+      // İki el kuralı (zayıf iç O-ring kanıtı): 1 sn içinde en az 3 karede görülmeli. Kare zamanlaması her
+      // oynatmada değiştiği için kesintisiz süre şartı yerine kare sayısı kullanılır (16.17.24: 8,5/8,7/8,8/9,0 sn;
+      // kullanıcı takış 8 sn dedi). Pistonu iki elle tek an kaldırmak takış sayılmaz.
+      if (scores.hands_inner_black && scores.inner_black >= .65 && !obscured) this.hands_times.push(t);
+      while (this.hands_times.length && t - this.hands_times[0] > 1) this.hands_times.shift();
       const hot = new Set();
       for (const [key, q] of Object.entries(this.samples)) {
         const turn = directions.includes(key);
@@ -86,6 +94,7 @@
         // Yalnızca iki elden gelen kanıt, önceki adımdan en az 3 saniye sonra sayılır:
         // önceki parça takılırken eller hâlâ pistondadır, yeni parçayı almak zaman ister.
         if (scores["hands_" + key] && t - this.changed < 3) continue;
+        if (key === "inner_black" && scores.hands_inner_black && this.hands_times.length < 3) continue;
         if (!q.length || t - q[q.length - 1] > .038) q.push(t);
         // Sıradaki adım tek net karede onaylanır; düşük kare hızında da adım kaçmaz.
         // Kahverengi O-ring renk çizgisiyle görüldüyse (hands_outer_black) 1 sn içinde 2 kare yeter.
@@ -125,26 +134,39 @@
         }
         return;
       }
+      // Karar (kullanıcı): dış teflon ilk görüldüğü anda değil, takma bitince onaylanır. Süre operatöre göre
+      // değiştiği için sabit süre yok: teflon görüldükçe takma sürüyor sayılır; teflon 1 sn görünmeyince
+      // (operatör pistonu bıraktı / aparata götürdü) iş bitmiş sayılır ve son görüldüğü anla onaylanır.
+      if (next === "outer_green") {
+        if (hot.has(next)) { this.teflon_last = t; return; }
+        if (this.teflon_last !== null && t - this.teflon_last >= 1) {
+          this.confirm(next, this.teflon_last, {outer_green: .65});
+          return;
+        }
+      }
       if (hot.has(next)) {
         this.confirm(next, t, scores);
         return;
       }
       for (let i = 1; i < pending.length; i++) {
         const later = pending[i];
-        if (directions.includes(later) || !hot.has(later) || this.samples[later].length < 2) continue;
+        // Sıra uyarısı için sonraki adım en az 3 karede görülmeli (01.01.15: masadaki pistonun turkuaz kenarı 2 karede teflon göründü).
+        if (directions.includes(later) || !hot.has(later) || this.samples[later].length < 3) continue;
         // Yalnızca iki elden gelen kanıt sıra atlatmaz (teflon takılırken de iki el pistondadır).
         if (scores["hands_" + later]) continue;
         if (later === "loaded" && rings.includes(next)) continue;
-        for (const k of pending.slice(0, i)) this.skipped.add(k);
+        // Karar (kullanıcı): atlanan adım varsa sonraki adıma geçilmez. Alarm verilir, sonraki
+        // adım onaylanmaz; atlanan adım görülene kadar beklenir.
         this.alert(t, "order_" + next, "Sıra kontrolü · " + label[later] +
-          " görüldü. Öncesinde " + label[next] + " doğrulanamadı.");
-        this.confirm(later, t, scores);
+          " görüldü ama " + label[next] + " doğrulanmadı. Önce bu adımı tamamlayın.");
         break;
       }
     }
 
     close(t, cause = "Çevrim sonu") {
       if (this.done) return;
+      // Video ya da çevrim teflon takılırken biterse görülen teflon onaylanır.
+      if (this.teflon_last !== null && this.remaining()[0] === "outer_green") this.confirm("outer_green", this.teflon_last, {outer_green: .65});
       this.done = true;
       const missing = this.missing();
       if (!missing.length) {

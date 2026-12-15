@@ -223,6 +223,8 @@
       if (outerG) og++
     }
     inside/=N*35; hold/=N*27
+    // Elin pistona değmesi: deliğin içinde ya da dış kenarda kırmızı eldiven / ten.
+    const near=inside+hold
     // İki el: pistonun çevresinde en az 4 açılık, birbirinden ayrı iki kırmızı eldiven bölgesi.
     let hands=0,run=0,cover=0
     const on=red.map(x=>x>=2), s0=on.indexOf(false)
@@ -230,7 +232,7 @@
       if (on[(s0+j)%N]) {run++; cover++} else {if (run>=4) hands++; run=0}
     }
     gleam/=Math.max(n,1)*22; deviation/=Math.max(n,1)
-    if (n<47 || score<.41 || deviation>=63 || gleam<=145 || diam<88) return [0,0,0,0]
+    if (n<47 || score<.41 || deviation>=63 || gleam<=145 || diam<88) return Object.assign([0,0,0,0],{near})
     // Mavi tezgâhta deliğin içi koyu mat görünür; merkez karanlığı şartı bu yüzden yok.
     // Boş oluk da koyu çizgi verir; contayı ayırmak için en az 30 açıda koyu sırt istenir.
     // Arkadaki beyaz U aparatı da metal gibi görünür ama halka şekli zayıftır (şekil ≤.85) ve
@@ -251,11 +253,18 @@
         deviation<=45 && ig>=10 && og<13 && ok>=11
     // Eğik bakışta dış teflonun yalnızca yakın yarısı görünür; çevrenin ~%40'ı yeterli.
     const greenO=n>=58 && diam>=95 && score>=.49 && deviation<49
+    // Sıkıştırılmış videoda (WhatsApp) kahverengi O-ringin rengi kaybolur; yüz net ve karşıdan
+    // görülürken dış kenarda yalnızca ~1 noktalık gri-koyu bir çizgi kalır (16.17.24, 25,3–25,7 sn:
+    // ob 19–35, n 96, şekil ≥1,19; eldiven odağında 25,8–25,9 sn ob 17–23). Bu zayıf kanıttır: iç teflondan sonra sırası gelince onaylar, sıra atlatmaz.
+    const lineO=n>=85 && score>=1 && deviation<=50 && ob>=15 && ig<5 && og<5
     const iB=blackI ? Math.min(1,.65*ib/20) : 0, oB=blackO ? Math.min(1,.65*ob/18) : 0
     const values=[Math.max(iB, twoHands ? .7 : 0), greenI ? Math.min(1,.65*ig/19) : 0,
-                  oB, greenO ? Math.min(1,.65*og/40) : 0]
+                  Math.max(oB, lineO ? .7 : 0), greenO ? Math.min(1,.65*og/40) : 0]
     // Yalnızca iki elden gelen kanıt zayıftır: adımı sırası gelince onaylar ama sıra atlatmaz.
-    values.hands={inner_black: twoHands && iB<.65, outer_black: false}
+    values.hands={inner_black: twoHands && iB<.65, outer_black: lineO && oB<.65}
+    values.near=near
+    // Çizgi çok net (yüz tam karşıdan) ise tek kare yeter: bu görüntü ~0,2 sn sürer, 10 Hz’de 1–2 kare düşer.
+    values.strongLine=lineO && ob>=22 && score>=1.1 && n>=90
     return values
   }
 
@@ -313,10 +322,21 @@
     return best*624/Math.max(w,h)
   }
 
+  // Masada ya da tepside duran pistonlar: elde tutulan piston hareket eder, duran piston etmez.
+  // İç siyah O-ring onaylanmaz ve odak gitmez: eldivenin değmediği (near<TOUCH) ve 0,5 sn
+  // kıpırdamayan şekilde, ya da eli değse de 2 sn'dir yerinden kalkmamış pistonda ("piston elde").
+  // Konum ±1 ızgara hücresi (8 nokta) içinde kalırsa duruyor sayılır. 16.17.24 videosunda 4,4 sn'deki
+  // yanlış onay soldaki siyah kıvrık hortumdan geliyordu (elde çekim, 0,5 sn duruyordu). Teflon masada
+  // da onaylanır. Yalnız el ölçüsüyle ayırmak denendi: siyah avuç içi kırmızı sayılmadığı için
+  // fotoğraflarda (26–31, el ölçüsü 0,003–0,12) işe yaramadı; fotoğraflar tek kare olduğu için durağan sayılmaz.
+  const STILL=2, TOUCH=.2
+  const cell=([x,y,,b])=>[Math.round(x/8),Math.round(y/8),Math.round(b/12)]
   const round=n=>Math.round(n*1000)/1000
   globalThis.Rings=class Rings {
     constructor(cv) { this.cv=cv }
-    update(src,t) {
+    // view: bu kare büyütülmüş bir parçaysa [x0,y0,ölçek] (tam karedeki konuma çevirmek için) ve
+    // kahverengi çizgi bakılmaz (eşikler gerçek ölçeğe göre ayarlı).
+    update(src,t,view=null) {
       const result={piston:0, inner_black:0, inner_green:0, outer_black:0, outer_green:0, box:null}
       if (Math.min(src.rows,src.cols)<60) return result
       const tmp=[]
@@ -324,10 +344,11 @@
       try {
         // Kahverengi çizgi kanıtı zayıf sayılır (hands_outer_black): sırası gelince onaylar, sıra atlatmaz.
         // Operatör iki O-ringi birlikte alıp kahverengiyi elde tutabilir; bu, alarm doğurmamalı.
-        const brown=brownLine(this.cv,src,own)
+        const brown=view ? 0 : brownLine(this.cv,src,own)
         result.brown_line=Math.round(brown)
         const done=()=>{
           if (brown>=150 && result.outer_black<.65) { result.outer_black=.7; result.hands_outer_black=1 }
+          if (t<=(this.lineUntil??-1) && result.outer_black<.65) { result.outer_black=.7; result.hands_outer_black=1 }
           return result
         }
         const list=candidates(this.cv,src,own)
@@ -340,14 +361,34 @@
         }
         if (!list.length) return done()
         const data=sample(this.cv,src,list,own)
+        // Masada birden çok piston olabilir: duran ve eldivenin değmediği pistonda iç siyah O-ring
+        // onaylanmaz ve odak ona gitmez (bkz. STILL).
+        const cells=this.cells??=new Map()
+        const fresh=new Map()
         let rank=.4
         for (let i=0;i<list.length;i++) {
           const offset=i*N*R*3
           const score=shape(data,offset)
           if (score<=.4) continue
           const values=evidence(data,offset,list[i],score)
+          const [px,py,pa,pb]=list[i], [vx,vy,vs]=view||[0,0,1]
+          const [cx,cy,cb]=cell([vx+px*vs,vy+py*vs,pa*vs,pb*vs])
+          let first=t
+          for (let dx=-1; dx<=1; dx++) for (let dy=-1; dy<=1; dy++) for (let db=-1; db<=1; db++) {
+            const e=cells.get((cx+dx)+','+(cy+dy)+','+(cb+db))
+            if (e && t>=e.last && t-e.last<=.6) first=Math.min(first,e.first)
+          }
+          fresh.set(cx+','+cy+','+cb,{first,last:t})
+          // Eldiven odağında (view) piston zaten eldedir: siyah avuçlu eldivenle sabit tutulan piston elenmesin.
+          const still=!view && (t-first>=STILL || (t-first>=.5 && !(values.near>=TOUCH)))
+          if (still) {
+            values[0]=0
+            if (values.hands) values.hands.inner_black=false
+            // İnce çizgi kanıtı yalnız elde tutulan piston için: masada duran pistonda sayılmaz.
+            if (values.hands?.outer_black) { values[2]=0; values.hands.outer_black=false; values.strongLine=false }
+          }
           const best=Math.max(...values)
-          const value=best>=.65 ? 1.5+best+.1*score : score
+          const value=(best>=.65 ? 1.5+best+.1*score : score)-(still ? .3 : 0)
           if (value<=rank) continue
           rank=value
           if (best>=.65) { this.pose=list[i]; this.last=t }
@@ -356,7 +397,11 @@
           ;[result.inner_black,result.inner_green,result.outer_black,result.outer_green]=values.map(round)
           result.hands_inner_black=values.hands?.inner_black ? 1 : 0
           result.hands_outer_black=values.hands?.outer_black ? 1 : 0
+          result.near=Math.round((values.near||0)*100)/100
+          if (values.strongLine) this.lineUntil=t+1
         }
+        for (const [k,e] of cells) if (!(t>=e.last && t-e.last<=.6) || fresh.has(k)) cells.delete(k)
+        for (const [k,e] of fresh) cells.set(k,e)
         return done()
       } finally {
         for (let i=tmp.length-1; i>=0; i--) tmp[i].delete()

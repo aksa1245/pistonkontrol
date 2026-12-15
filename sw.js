@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-15.10';
+const VERSION = '2026-12-16.15';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 
@@ -20,6 +20,7 @@ const CORE = [
   'engine.js',
   'opencv.js',
   'fixture.js',
+  'seat.js',
   'rings.js',
   'sequence.js',
   'context.js'

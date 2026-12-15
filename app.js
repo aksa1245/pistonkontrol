@@ -55,18 +55,19 @@ function signal(){
   try{navigator.vibrate?.([200,120,200])}catch{}
   if(!ac){warn('Ses başlatılamadı. Ekrandaki alarmı takip edin.');return}
   const play=()=>{
-    [1760,1320,1760,1760,1320,1760].forEach((freq,i)=>{
-      const start=ac.currentTime+i*.29,g=ac.createGain(),o=ac.createOscillator();
-      o.type='square';o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.8,start+.017);
-      g.gain.setValueAtTime(.8,start+.2);g.gain.exponentialRampToValueAtTime(.001,start+.23);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.24);
+    // Yumuşak üç notalı zil (kullanıcı isteği: eski sert kare dalga bip sinir bozucuydu).
+    [988,784,988].forEach((freq,i)=>{
+      const start=ac.currentTime+i*.38,g=ac.createGain(),o=ac.createOscillator();
+      o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.5,start+.03);
+      g.gain.exponentialRampToValueAtTime(.001,start+.55);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.56);
     });
   };
   if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Alarm sesi engellendi. Telefonun ses ayarını kontrol edin.'));
 }
 function render(){
   const todo=seq.remaining(),found=Object.keys(seq.found).length;
-  // Hedef çerçevesi yalnızca sıradaki adım alıştırma aparatı adımıyken görünür.
-  $('target').hidden=!(source&&MODES.fixture.includes(todo[0]));
+  // Sarı hedef çerçevesi kaldırıldı (kullanıcı isteği, 16.12.2026).
+  $('target').hidden=true;
   $('count').textContent=found+' / '+seq.steps.length;
   $('steps').replaceChildren();$('progress').replaceChildren();
   seq.steps.forEach((k,i)=>{
