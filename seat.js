@@ -64,7 +64,7 @@
   }
   globalThis.Seat = class Seat {
     constructor(cv) { this.cv = cv; this.reset(); }
-    reset() { this.hits = []; this.centre = null; this.ct = -99; this.prev = null; this.moves = []; this.press = []; this.pq = null; this.capAt = null; this.loadedUntil = -1; this.until = [-1, -1]; }
+    reset() { this.hits = []; this.centre = null; this.ct = -99; this.prev = null; this.moves = []; this.press = []; this.pq = null; this.capAt = null; this.released = false; this.off = 0; this.loadedUntil = -1; this.until = [-1, -1]; }
     update(src, t) {
       const L = candidates(this.cv, src).filter(o => glove(src, o, 0, 1.4).f < .005);
       if (L.length) {
@@ -72,25 +72,35 @@
         this.hits = this.hits.filter(h => t - h.t <= 1.5 && Math.hypot(h.o.x - o.x, h.o.y - o.y) < .3 * 2 * o.r);
         this.hits.push({t, o});
         if (this.hits.length >= 3) {
-          if (!this.centre || t - this.ct > 15) { this.moves = []; this.press = []; this.pq = null; this.capAt = null; }
+          if (!this.centre || t - this.ct > 15) { this.moves = []; this.press = []; this.pq = null; this.capAt = null; this.released = false; this.off = 0; }
           this.centre = o; this.ct = t; this.loadedUntil = t + 1;
         }
       }
       if (this.centre && t - this.ct < 15) {
         // Ek aparat (kullanıcı, 16.12.2026): süre operatöre göre değiştiği için süreye değil bastırmaya bakılır.
         // Bastırma = eldiven pistonun ortasında (merkez uzaklığı < 0,25 yarıçap) ve sakin (kare başına < 0,2 yarıçap);
-        // 0,6 sn içinde 2 kare yeter (kare zamanlaması değişebilir). Çevirmede el aparatın çevresinde hareket eder.
+        // 0,6 sn içinde 4 kare (01.01.15: yerleştirme uğraşında el ortada 2–3 kare durup geçiyordu, gerçek
+        // bastırma 83,5–84,5 sn). Çevirmede el aparatın çevresinde hareket eder.
         // Ölçüm: 01.01.15 bastırma 83,6–84,5 ve 86,0–86,4 sn; 16.17.24 bastırma 57,2–57,4 sn.
         if (this.capAt === null && t - this.ct >= .3) {
           const q = glove(src, this.centre, 0, 1.2);
           const still = this.pq && t - this.pq.t <= .35 && Math.hypot(q.mx - this.pq.mx, q.my - this.pq.my) < .2;
           if (q.f >= .05 && Math.hypot(q.mx, q.my) < .25 && still) this.press.push(t);
           this.press = this.press.filter(p => t - p <= .6);
-          if (this.press.length >= 2) this.capAt = t;
+          if (this.press.length >= 4) this.capAt = t;
           this.pq = {t, mx: q.mx, my: q.my};
         }
         const g = glove(src, this.centre, .3, 1.6);
-        if (this.capAt !== null && t > this.capAt && g.f >= .01 && g.a !== null) {
+        // Dönüş, bastırmadan sonra el bir kez ortadan ayrılınca sayılmaya başlar. El ortadayken
+        // (yerleştirme/bastırma) açı anlamsız oynar: 01.01.15 84–86,5 sn yerleştirme dönüş sanılıyordu.
+        // Kenar şartı (0,3/0,45) 16.17.24 dönüşlerini kaçırdı: orada el ortaya yakın kavrıyor.
+        if (this.capAt !== null && !this.released && t > this.capAt) {
+          const r = glove(src, this.centre, 0, 1.2);
+          // Art arda 3 kare: yerleştirirken el bir an kayınca (01.01.15 85,6 sn) ayrıldı sayılmasın.
+          this.off = (r.f < .05 || Math.hypot(r.mx, r.my) >= .3) ? (this.off || 0) + 1 : 0;
+          if (this.off >= 3) this.released = true;
+        }
+        if (this.capAt !== null && t > this.capAt && g.f >= .01 && g.a !== null && this.released) {
           if (this.prev && t - this.prev.t <= .35) {
             const d = ((g.a - this.prev.a + 540) % 360) - 180;
             if (Math.abs(d) >= 3 && Math.abs(d) <= 90) this.moves.push([t, d]);
