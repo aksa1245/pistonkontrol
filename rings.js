@@ -241,6 +241,8 @@
     // iki eldivenli el piston üzerindeyken ve teflon görünmüyorken iç O-ring takılıyor sayılır.
     // Sınırlama: kadrajda kırmızı eşya (kutu, sap) varsa yanlış onay verebilir.
     const twoHands=hands>=2 && cover>=15 && n>=55 && score>=.6 && diam>=100 && ig<5 && og<5
+    // Dış kahverengi O-ring için iki el kuralı denendi ve kaldırıldı: iç teflon uzun süre iki elle
+    // bastırılabildiği için bu, kahverengi O-ring takışından ayrılamıyor ve erken onay veriyordu.
     // Teflon turkuazı tezgâhta başka yerde yok; takılı teflon piston elde de tezgâhta da onaylanır.
     // Deliğe sarkan (centerSpill) ya da yüzeyde duran (faceSpill) teflon yuvaya oturmamış sayılır.
     const greenI=deviation<49 && centerSpill<=9 && faceSpill<=5 &&
@@ -249,8 +251,12 @@
         deviation<=45 && ig>=10 && og<13 && ok>=11
     // Eğik bakışta dış teflonun yalnızca yakın yarısı görünür; çevrenin ~%40'ı yeterli.
     const greenO=n>=58 && diam>=95 && score>=.49 && deviation<49
-    return [Math.max(blackI ? Math.min(1,.65*ib/20) : 0, twoHands ? .7 : 0), greenI ? Math.min(1,.65*ig/19) : 0,
-            blackO ? Math.min(1,.65*ob/18) : 0, greenO ? Math.min(1,.65*og/40) : 0]
+    const iB=blackI ? Math.min(1,.65*ib/20) : 0, oB=blackO ? Math.min(1,.65*ob/18) : 0
+    const values=[Math.max(iB, twoHands ? .7 : 0), greenI ? Math.min(1,.65*ig/19) : 0,
+                  oB, greenO ? Math.min(1,.65*og/40) : 0]
+    // Yalnızca iki elden gelen kanıt zayıftır: adımı sırası gelince onaylar ama sıra atlatmaz.
+    values.hands={inner_black: twoHands && iB<.65, outer_black: false}
+    return values
   }
 
   function bounds([x,y,a,b,angle],w,h) {
@@ -259,6 +265,54 @@
     const x0=Math.max(0,Math.floor(x-dx)/w),y0=Math.max(0,Math.floor(y-dy)/h)
     return [x0,y0,Math.min(1,(Math.floor(x+dx)+1)/w)-x0,Math.min(1,(Math.floor(y+dy)+1)/h)-y0]
   }
+  // Kahverengi dış O-ring. Rengi çıplak ele ve eldivene çok yakındır; ayıran şey konumudur:
+  // pistona oturan ya da oturmakta olan O-ring, iki yanında parlak metal bulunan ince bir
+  // kahverengi çizgi verir (metal–kahverengi–metal, en fazla 6 nokta içinde). Piston yandan ya da
+  // çok eğik tutulduğunda da çalışsın diye piston konumundan bağımsız, bütün karede aranır.
+  // Ton 4–11: arka plandaki sarı raflar 11–13'tedir. Karenin %4'lük kenar şeridine bakılmaz.
+  // Ölçüm: bu çizgi noktalarının oluşturduğu en büyük bağlı parçanın nokta sayısı (624'e göre).
+  // Fotoğraflarda O-ring pistondayken 171–727, O-ring yokken en çok 117; videolarda en çok 107.
+  function brownLine(cv,src,own) {
+    const w=src.cols, h=src.rows, D=6
+    const rgb=own(new cv.Mat()), hsv=own(new cv.Mat())
+    cv.cvtColor(src,rgb,cv.COLOR_RGBA2RGB)
+    cv.cvtColor(rgb,hsv,cv.COLOR_RGB2HSV)
+    const range=(l,u)=>{
+      const m=own(new cv.Mat())
+      cv.inRange(hsv,own(new cv.Mat(h,w,hsv.type(),l)),own(new cv.Mat(h,w,hsv.type(),u)),m)
+      return m.data
+    }
+    const brown=range([4,70,35,0],[11,200,215,0]), metal=range([0,0,131,0],[180,49,255,0])
+    const out=new Uint8Array(w*h), mx=Math.max(D+1,Math.round(.04*w)), my=Math.max(D+1,Math.round(.04*h))
+    const steps=[1,w,w+1,1-w]
+    for (let y=my; y<h-my; y++) for (let x=mx, i=y*w+mx; x<w-mx; x++, i++) {
+      if (!brown[i]) continue
+      for (const st of steps) {
+        let a=0,b=0
+        for (let t=1; t<=D; t++) { if (!a && metal[i+t*st]) a=t; if (!b && metal[i-t*st]) b=t }
+        if (a && b && a+b<=D+1) { out[i]=1; break }
+      }
+    }
+    // En büyük parça: birbirine en çok 2 nokta uzaklıktaki çizgi noktaları aynı parçadır.
+    let best=0
+    const stack=[]
+    for (let i=0; i<w*h; i++) {
+      if (out[i]!==1) continue
+      let n=0
+      out[i]=2; stack.push(i)
+      while (stack.length) {
+        const j=stack.pop(), x=j%w
+        n++
+        for (let dy=-2; dy<=2; dy++) for (let dx=-2; dx<=2; dx++) {
+          const q=j+dy*w+dx
+          if (x+dx>=0 && x+dx<w && q>=0 && q<w*h && out[q]===1) { out[q]=2; stack.push(q) }
+        }
+      }
+      best=Math.max(best,n)
+    }
+    return best*624/Math.max(w,h)
+  }
+
   const round=n=>Math.round(n*1000)/1000
   globalThis.Rings=class Rings {
     constructor(cv) { this.cv=cv }
@@ -268,6 +322,14 @@
       const tmp=[]
       const own=m=>{tmp.push(m);return m}
       try {
+        // Kahverengi çizgi kanıtı zayıf sayılır (hands_outer_black): sırası gelince onaylar, sıra atlatmaz.
+        // Operatör iki O-ringi birlikte alıp kahverengiyi elde tutabilir; bu, alarm doğurmamalı.
+        const brown=brownLine(this.cv,src,own)
+        result.brown_line=Math.round(brown)
+        const done=()=>{
+          if (brown>=150 && result.outer_black<.65) { result.outer_black=.7; result.hands_outer_black=1 }
+          return result
+        }
         const list=candidates(this.cv,src,own)
         // Recheck the previous pose with fresh pixels if the contour is hidden.
         // No detection score is carried over from earlier frames.
@@ -276,7 +338,7 @@
           for (const dx of [-5,0,5]) for (const dy of [-5,0,5])
             list.push([x+dx,y+dy,a,b,angle])
         }
-        if (!list.length) return result
+        if (!list.length) return done()
         const data=sample(this.cv,src,list,own)
         let rank=.4
         for (let i=0;i<list.length;i++) {
@@ -292,8 +354,10 @@
           result.box=bounds(list[i],src.cols,src.rows)
           result.piston=round(Math.min(1,Math.max(best,score-.05)))
           ;[result.inner_black,result.inner_green,result.outer_black,result.outer_green]=values.map(round)
+          result.hands_inner_black=values.hands?.inner_black ? 1 : 0
+          result.hands_outer_black=values.hands?.outer_black ? 1 : 0
         }
-        return result
+        return done()
       } finally {
         for (let i=tmp.length-1; i>=0; i--) tmp[i].delete()
       }

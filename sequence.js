@@ -3,7 +3,9 @@
   "use strict";
   const rings = Object.freeze(["inner_black", "inner_green", "outer_black", "outer_green"]);
   const directions = ["cw", "ccw"];
-  const tools = Object.freeze(["base", "loaded", "cap", ...directions]);
+  // Aparat tabanının tezgâha konması adımı kaldırıldı (kullanıcı kararı): aparat bölümü piston yerleşmesiyle başlar.
+  // "Ek aparat piston üzerinde" adımı da kaldırıldı: piston yerleşir, ardından sağa ve sola dönüş.
+  const tools = Object.freeze(["loaded", ...directions]);
   const context = ["kit", "supply", "holder"];
   // Dış kahverengi conta 1 saniye içinde en az 3 karede görülmeli. İç siyah O-ring pistona geldiği ilk karede onaylanır.
   const steady = new Set(["outer_black"]);
@@ -11,7 +13,7 @@
   const label = Object.freeze({
     inner_black: "İç siyah O-ring", inner_green: "İç turkuaz teflon",
     outer_black: "Dış kahverengi O-ring", outer_green: "Dış turkuaz teflon",
-    base: "Aparat tabanı tezgahta", loaded: "Piston taban üzerinde",
+    base: "Aparat tabanı tezgahta", loaded: "Piston aparat içinde",
     cap: "Ek aparat piston üzerinde", cw: "Sağa dönüş", ccw: "Sola dönüş",
     kit: "Kit arabası", supply: "Avadanlık", holder: "Ek aparat askısı"
   });
@@ -81,9 +83,13 @@
         const turn = directions.includes(key);
         while (q.length && t - q[0] > (turn ? .82 : steady.has(key) ? 1 : .61)) q.shift();
         if (obscured || !(scores[key] >= .65)) continue;
+        // Yalnızca iki elden gelen kanıt, önceki adımdan en az 3 saniye sonra sayılır:
+        // önceki parça takılırken eller hâlâ pistondadır, yeni parçayı almak zaman ister.
+        if (scores["hands_" + key] && t - this.changed < 3) continue;
         if (!q.length || t - q[q.length - 1] > .038) q.push(t);
         // Sıradaki adım tek net karede onaylanır; düşük kare hızında da adım kaçmaz.
-        if (q.length >= (steady.has(key) ? 3 : 1)) hot.add(key);
+        // Kahverengi O-ring renk çizgisiyle görüldüyse (hands_outer_black) 1 sn içinde 2 kare yeter.
+        if (q.length >= (steady.has(key) ? (scores["hands_" + key] ? 2 : 3) : 1)) hot.add(key);
       }
 
       // Kit, avadanlık ve askı yalnızca yardımcı bilgi sağlar.
@@ -92,7 +98,7 @@
         const prev = this.last_context[key];
         this.last_context[key] = t;
         if ((prev === undefined || (key === "supply" && t - prev > 4)) &&
-            (key !== "holder" || !("cap" in this.found))) {
+            (key !== "holder" || !directions.some(k => k in this.found))) {
           this.event(t, "context", key, label[key] + " görüntüsü");
         }
       }
@@ -101,16 +107,22 @@
       if (!pending.length) return;
       const next = pending[0];
       if (directions.includes(next)) {
-        // İki yönün sırası serbesttir. İz kaybolduktan sonra dönüşler birleştirilmez.
-        if (this.last_turn === null) this.last_turn = this.found.cap;
-        if (t - this.last_turn > 3) {
-          this.alert(t, "turn_gap", "Ek aparat takipten çıktı. İki yöndeki dönüş doğrulanamadı.");
-          this.frozen = true;
+        // İki yönün sırası serbesttir. "Ek aparat piston üzerinde" ayrı adım değil (kullanıcı kararı):
+        // dönüşler ek aparat ayrıca görülmeden de sayılır. İlk dönüşten sonra diğer yön 6 sn içinde gelmeli;
+        // iz kaybolduktan sonra dönüşler birleştirilmez.
+        if (directions.some(k => k in this.found)) {
+          if (t - this.last_turn > 6) {
+            this.alert(t, "turn_gap", "Alıştırma takipten çıktı. İki yöndeki dönüş doğrulanamadı.");
+            this.frozen = true;
+          }
         }
         if (this.frozen) return;
         if (!obscured && scores.cap >= .55) this.last_turn = t;
         const direction = pending.find(k => hot.has(k));
-        if (direction) this.confirm(direction, t, scores);
+        if (direction) {
+          this.confirm(direction, t, scores);
+          this.last_turn = t;
+        }
         return;
       }
       if (hot.has(next)) {
@@ -120,7 +132,9 @@
       for (let i = 1; i < pending.length; i++) {
         const later = pending[i];
         if (directions.includes(later) || !hot.has(later) || this.samples[later].length < 2) continue;
-        if (later === "base" && rings.includes(next)) continue;
+        // Yalnızca iki elden gelen kanıt sıra atlatmaz (teflon takılırken de iki el pistondadır).
+        if (scores["hands_" + later]) continue;
+        if (later === "loaded" && rings.includes(next)) continue;
         for (const k of pending.slice(0, i)) this.skipped.add(k);
         this.alert(t, "order_" + next, "Sıra kontrolü · " + label[later] +
           " görüldü. Öncesinde " + label[next] + " doğrulanamadı.");
@@ -137,7 +151,7 @@
         this.event(t, "note", "end", "Adımlar gözlendi. Parça adedi ve tam oturma için fiziksel kontrol gerekir.");
         return;
       }
-      if (missing.includes("base") && !tools.some(k => k in this.found)) {
+      if (missing.includes("loaded") && !tools.some(k => k in this.found)) {
         this.alert(t, "no_tool", "Alıştırma aparatı kullanımı doğrulanamadı.");
       }
       this.alert(t, "incomplete", cause + " · Eksik kanıt: " + missing.map(k => label[k]).join(", ") + ".");

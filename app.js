@@ -70,7 +70,7 @@ function render(){
   $('count').textContent=found+' / '+seq.steps.length;
   $('steps').replaceChildren();$('progress').replaceChildren();
   seq.steps.forEach((k,i)=>{
-    if(k==='inner_black'||k==='base')$('steps').append(text('h3',k==='base'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
+    if(k==='inner_black'||k==='loaded')$('steps').append(text('h3',k==='loaded'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
     const hit=k in seq.found,missing=!hit&&(seq.done||seq.skipped.has(k));
     const cl=hit?'ok':missing?'bad':todo[0]===k?'current':'';
     const row=text('div','','step '+cl),mark=text('i',i+1);
@@ -85,12 +85,12 @@ function render(){
     status('alarm','Deneme alarmı · Sağa dönüş eksik','Örnek senaryoda kol yalnızca sola çevrildi. Bu bir kamera sonucu değildir.');
   }else if(alarms.length){
     const last=alarms[alarms.length-1];
-    const reason=seq.flags.has('no_tool')?'Aparat kullanımı doğrulanamadı. '+(found<4&&seq.mode==='full'?'Halka adımlarını da kontrol edin.':'Tabanı ve iki yönde dönüşü kontrol edin.'):last.message;
+    const reason=seq.flags.has('no_tool')?'Aparat kullanımı doğrulanamadı. '+(found<4&&seq.mode==='full'?'Halka adımlarını da kontrol edin.':'Pistonun aparata yerleşmesini ve iki yönde dönüşü kontrol edin.'):last.message;
     status('alarm','Alarm · Kontrol gerekli',reason);
     if(source){$('tag').textContent='Alarm · '+(seq.flags.has('slow')?'Düşük hız':'Kontrol edin')}
   }else if(!todo.length)status('review','Adımlar gözlendi','Parça adedi ve tam oturma için fiziksel kontrol yapın.');
   else if(source)status('','Sıradaki · '+(todo[0]==='cw'?'Sağa ve sola dönüş':LABEL[todo[0]]),'Parçayı pistona yaklaştırıp kameraya gösterin. İşlem bittiğinde çevrimi bitirin.');
-  else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Tabanı ve kolun iki yöndeki hareketini net gösterin.':'');
+  else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Pistonu aparata yerleştirip kolun iki yöndeki hareketini net gösterin.':'');
   $('log').replaceChildren();$('history').hidden=!seq.events.length&&!results.length;
   for(const e of [...seq.events].reverse()){
     const row=text('div','','event '+e.kind);row.append(text('small',stamp(e.t)),text('span',e.message));$('log').append(row);
@@ -132,7 +132,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('di
 $('trial').onclick=()=>{
   enableAudio();warn();idle();resetSequence('fixture');sim=true;
   let t=0;
-  for(const k of ['base','loaded','cap','ccw'])for(let i=0;i<7;i++)seq.observe(t+=.1,{[k]:1,...(k==='ccw'?{cap:1}:{})});
+  for(const k of ['loaded','ccw'])for(let i=0;i<7;i++)seq.observe(t+=.1,{[k]:1,...(k==='ccw'?{cap:1}:{})});
   seq.close(t,'Deneme');$('tag').textContent='Alarm denemesi';$('quality').textContent=$('sound').checked?'Ses testi':'Ses kapalı';
   render();
 };
