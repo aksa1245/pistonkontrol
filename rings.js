@@ -225,9 +225,9 @@
     if (n<47 || score<.41 || deviation>=63 || gleam<=145 || diam<88) return [0,0,0,0]
     // Mavi tezgâhta deliğin içi koyu mat görünür; merkez karanlığı şartı bu yüzden yok.
     // Boş oluk da koyu çizgi verir; contayı ayırmak için en az 30 açıda koyu sırt istenir.
-    // Arkadaki beyaz U aparatı da metal gibi görünür ama halka şekli zayıftır (şekil ≤.85).
-    // Siyah O-ring için pistonun yüzü net ve tam halka olarak görünmeli.
-    const blackI=width>90 && diam>=115 && n>=60 && score>=.86 &&
+    // Arkadaki beyaz U aparatı da metal gibi görünür ama halka şekli zayıftır (şekil ≤.85) ve
+    // deliğinde el yoktur (inside ≤.05). O-ring takılırken ya yüz net görünür ya da delikte el vardır.
+    const blackI=width>90 && diam>=115 && n>=60 && (score>=.86 || (inside>=.1 && score>=.65)) &&
         ig<13 && og<10 && gleam>=163 && deviation<=62
     // Teflon turkuazı tezgâhta başka yerde yok; takılı teflon piston elde de tezgâhta da onaylanır.
     // Deliğe sarkan (centerSpill) ya da yüzeyde duran (faceSpill) teflon yuvaya oturmamış sayılır.
@@ -237,7 +237,7 @@
         deviation<=45 && ig>=10 && og<13 && ok>=11
     // Eğik bakışta dış teflonun yalnızca yakın yarısı görünür; çevrenin ~%40'ı yeterli.
     const greenO=n>=58 && diam>=95 && score>=.49 && deviation<49
-    return [blackI ? Math.min(1,.65*ib/30) : 0, greenI ? Math.min(1,.65*ig/19) : 0,
+    return [blackI ? Math.min(1,.65*ib/20) : 0, greenI ? Math.min(1,.65*ig/19) : 0,
             blackO ? Math.min(1,.65*ob/18) : 0, greenO ? Math.min(1,.65*og/40) : 0]
   }
 

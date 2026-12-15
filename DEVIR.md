@@ -30,7 +30,7 @@ ne yaptığını sade Türkçeyle anlat.
 - `rings.js`, `fixture.js`, `context.js`, `sequence.js`: algılama. Eşikler gerçek videolarla ayarlandı; değiştirmeden önce ve sonra aynı videoyla dene.
 - 15.12.2026: halka eşikleri mavi tezgâh videosuna göre ayarlandı (teflon rengi turkuaz, ton 63–100; koyu contalar 1 sn içinde 3 karede görülmeli).
 - 15.12.2026 (2): takılı teflon artık piston tezgâhtayken de onaylanır (eldiven şartı kalktı); dış teflonda çevrenin ~%40'ı yeterli. Beyaz U aparatının iç O-ring sanılması engellendi. Bilinen sorun: boş iç oluk gölgesi siyah O-ring sanılabiliyor (WhatsApp fotoğraf 24/96).
-- 15.12.2026 (3): karar: iç siyah O-ring pistonun üzerinde göründüğü ilk karede onaylanır (tam oturma ve 3 kare şartı yok; operatör siyah eldiven kullanıyor). İlk adımın açıklama yazısı kaldırıldı.
+- 15.12.2026 (3): karar: iç siyah O-ring pistonun üzerine geldiği ilk karede onaylanır (tam oturma ve 3 kare şartı yok; operatör siyah eldiven kullanıyor). Koşul: piston görünür + iç bantta en az 20 açıda koyu iz + (piston yüzü net ya da delikte el var). İlk adımın açıklama yazısı kaldırıldı.
 
 ## Deneme
 
