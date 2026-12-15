@@ -90,7 +90,7 @@ function render(){
     if(source){$('tag').textContent='Alarm · '+(seq.flags.has('slow')?'Düşük hız':'Kontrol edin')}
   }else if(!todo.length)status('review','Adımlar gözlendi','Parça adedi ve tam oturma için fiziksel kontrol yapın.');
   else if(source)status('','Sıradaki · '+(todo[0]==='cw'?'Sağa ve sola dönüş':LABEL[todo[0]]),'Parçayı pistona yaklaştırıp kameraya gösterin. İşlem bittiğinde çevrimi bitirin.');
-  else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Tabanı ve kolun iki yöndeki hareketini net gösterin.':'Siyah O-ringi yeşil teflonla örtmeden önce kameraya gösterin.');
+  else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Tabanı ve kolun iki yöndeki hareketini net gösterin.':'');
   $('log').replaceChildren();$('history').hidden=!seq.events.length&&!results.length;
   for(const e of [...seq.events].reverse()){
     const row=text('div','','event '+e.kind);row.append(text('small',stamp(e.t)),text('span',e.message));$('log').append(row);

@@ -171,14 +171,15 @@
   function evidence(data,start,e,score) {
     const width=e[2],diam=e[3]
     let n=0,gleam=0,deviation=0,inside=0,hold=0,obscured=0,centerSpill=0,faceSpill=0
-    let ib=0,ig=0,ob=0,og=0
+    let ib=0,ig=0,ob=0,og=0,ok=0
     for (let a=0; a<N; a++,start+=R*3) {
       let metal=0,bright=0,hi=0,lo=255
       let prevG=false,prevD=false,innerG=false,outerG=false,innerD=false,outerD=false
-      let spillC=false,spillF=false
+      let spillC=false,spillF=false,prevK=false,outerK=false
       for (let k=0,i=start; k<R; k++,i+=3) {
         const h=data[i],s=data[i+1],v=data[i+2]
-        const green=h>=63 && h<=93 && s>36 && v>90
+        // Teflonun gerçek rengi turkuaz (ton 94–100). Mavi tezgâh 103 üstünde kalır.
+        const green=h>=63 && h<=100 && s>36 && v>90
         const dark=k>=17 && k<86 && v<120 && v>10 && s<91 &&
                    data[i-16]>v+23 && data[i+20]>v+23
         if (k>=41 && k<63) {
@@ -203,6 +204,10 @@
           if (k>=18 && k<39) innerD=true
           if (k>=61 && k<86) outerD=true
         }
+        // Dış kahverengi conta takılıyken dış bantta çok koyu (v<80) bir sırt kalır; çıplak kenar daha açıktır.
+        const deep=dark && v<80
+        if (deep && prevK && k>=61 && k<86) outerK=true
+        prevK=deep
         prevG=green; prevD=dark
       }
       if (spillC) centerSpill++
@@ -210,22 +215,30 @@
       if (metal<16) continue
       n++; gleam+=bright; deviation+=hi-lo
       if (innerD) ib++
+      if (outerK) ok++
       if (innerG) ig++
       if (outerD) ob++
       if (outerG) og++
     }
     inside/=N*35; hold/=N*27
     gleam/=Math.max(n,1)*22; deviation/=Math.max(n,1)
-    if (n<47 || score<.41 || deviation>=49 || gleam<=145 || diam<88) return [0,0,0,0]
-    const blackI=obscured/(N*16)<.055 && inside>.05 && hold>.084 && width>90 &&
-        diam>=112 && ig<13 && og<10 && gleam>=163 && deviation<=40
-    const greenI=centerSpill<=9 && faceSpill<=5 && (inside>.03 || hold>.06) &&
+    if (n<47 || score<.41 || deviation>=63 || gleam<=145 || diam<88) return [0,0,0,0]
+    // Mavi tezgâhta deliğin içi koyu mat görünür; merkez karanlığı şartı bu yüzden yok.
+    // Boş oluk da koyu çizgi verir; contayı ayırmak için en az 30 açıda koyu sırt istenir.
+    // Arkadaki beyaz U aparatı da metal gibi görünür ama halka şekli zayıftır (şekil ≤.85).
+    // Siyah O-ring için pistonun yüzü net ve tam halka olarak görünmeli.
+    const blackI=width>90 && diam>=115 && n>=60 && score>=.86 &&
+        ig<13 && og<10 && gleam>=163 && deviation<=62
+    // Teflon turkuazı tezgâhta başka yerde yok; takılı teflon piston elde de tezgâhta da onaylanır.
+    // Deliğe sarkan (centerSpill) ya da yüzeyde duran (faceSpill) teflon yuvaya oturmamış sayılır.
+    const greenI=deviation<49 && centerSpill<=9 && faceSpill<=5 &&
         diam>=110 && n>=53 && deviation<43 && score>=.46
-    const blackO=inside>.052 && hold>.025 && n>=59 && score>=.50 &&
-        deviation<=45 && ig>=10 && og<13
-    const greenO=(inside>.05 || hold>.06) && n>=58 && diam>=95 && score>=.49
-    return [blackI ? Math.min(1,.65*ib/17) : 0, greenI ? Math.min(1,.65*ig/19) : 0,
-            blackO ? Math.min(1,.65*ob/12) : 0, greenO ? Math.min(1,.65*og/64) : 0]
+    const blackO=(inside>.05 || hold>.15) && n>=59 && score>=.50 &&
+        deviation<=45 && ig>=10 && og<13 && ok>=11
+    // Eğik bakışta dış teflonun yalnızca yakın yarısı görünür; çevrenin ~%40'ı yeterli.
+    const greenO=n>=58 && diam>=95 && score>=.49 && deviation<49
+    return [blackI ? Math.min(1,.65*ib/30) : 0, greenI ? Math.min(1,.65*ig/19) : 0,
+            blackO ? Math.min(1,.65*ob/18) : 0, greenO ? Math.min(1,.65*og/40) : 0]
   }
 
   function bounds([x,y,a,b,angle],w,h) {

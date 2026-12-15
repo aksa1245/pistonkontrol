@@ -5,10 +5,12 @@
   const directions = ["cw", "ccw"];
   const tools = Object.freeze(["base", "loaded", "cap", ...directions]);
   const context = ["kit", "supply", "holder"];
+  // Dış kahverengi conta 1 saniye içinde en az 3 karede görülmeli. İç siyah O-ring pistona geldiği ilk karede onaylanır.
+  const steady = new Set(["outer_black"]);
   const modes = Object.freeze({full: Object.freeze([...rings, ...tools]), rings, fixture: tools});
   const label = Object.freeze({
-    inner_black: "İç siyah O-ring", inner_green: "İç yeşil teflon",
-    outer_black: "Dış kahverengi O-ring", outer_green: "Dış yeşil teflon",
+    inner_black: "İç siyah O-ring", inner_green: "İç turkuaz teflon",
+    outer_black: "Dış kahverengi O-ring", outer_green: "Dış turkuaz teflon",
     base: "Aparat tabanı tezgahta", loaded: "Piston taban üzerinde",
     cap: "Ek aparat piston üzerinde", cw: "Sağa dönüş", ccw: "Sola dönüş",
     kit: "Kit arabası", supply: "Avadanlık", holder: "Ek aparat askısı"
@@ -77,11 +79,11 @@
       const hot = new Set();
       for (const [key, q] of Object.entries(this.samples)) {
         const turn = directions.includes(key);
-        while (q.length && t - q[0] > (turn ? .82 : .61)) q.shift();
+        while (q.length && t - q[0] > (turn ? .82 : steady.has(key) ? 1 : .61)) q.shift();
         if (obscured || !(scores[key] >= .65)) continue;
         if (!q.length || t - q[q.length - 1] > .038) q.push(t);
         // Sıradaki adım tek net karede onaylanır; düşük kare hızında da adım kaçmaz.
-        if (q.length >= 1) hot.add(key);
+        if (q.length >= (steady.has(key) ? 3 : 1)) hot.add(key);
       }
 
       // Kit, avadanlık ve askı yalnızca yardımcı bilgi sağlar.
