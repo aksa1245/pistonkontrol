@@ -172,6 +172,7 @@
     const width=e[2],diam=e[3]
     let n=0,gleam=0,deviation=0,inside=0,hold=0,obscured=0,centerSpill=0,faceSpill=0
     let ib=0,ig=0,ob=0,og=0,ok=0
+    const red=new Array(N).fill(0)
     for (let a=0; a<N; a++,start+=R*3) {
       let metal=0,bright=0,hi=0,lo=255
       let prevG=false,prevD=false,innerG=false,outerG=false,innerD=false,outerD=false
@@ -195,6 +196,7 @@
         if ((h<21 || h>169) && s>56 && v>95) {
           if (k<35) inside++
           if (k>=70) hold++
+          if (k>=63) red[a]++
         }
         if (green && prevG) {
           if (k>=18 && k<39) innerG=true
@@ -221,6 +223,12 @@
       if (outerG) og++
     }
     inside/=N*35; hold/=N*27
+    // İki el: pistonun çevresinde en az 4 açılık, birbirinden ayrı iki kırmızı eldiven bölgesi.
+    let hands=0,run=0,cover=0
+    const on=red.map(x=>x>=2), s0=on.indexOf(false)
+    if (s0<0) {hands=1; cover=N} else for (let j=1; j<=N; j++) {
+      if (on[(s0+j)%N]) {run++; cover++} else {if (run>=4) hands++; run=0}
+    }
     gleam/=Math.max(n,1)*22; deviation/=Math.max(n,1)
     if (n<47 || score<.41 || deviation>=63 || gleam<=145 || diam<88) return [0,0,0,0]
     // Mavi tezgâhta deliğin içi koyu mat görünür; merkez karanlığı şartı bu yüzden yok.
@@ -229,6 +237,10 @@
     // deliğinde el yoktur (inside ≤.05). O-ring takılırken ya yüz net görünür ya da delikte el vardır.
     const blackI=width>90 && diam>=115 && n>=60 && (score>=.86 || (inside>=.1 && score>=.65)) &&
         ig<13 && og<10 && gleam>=163 && deviation<=62
+    // Siyah eldivenle takışta O-ring çoğu zaman görünmez. Operatör O-ringi iki elle takar:
+    // iki eldivenli el piston üzerindeyken ve teflon görünmüyorken iç O-ring takılıyor sayılır.
+    // Sınırlama: kadrajda kırmızı eşya (kutu, sap) varsa yanlış onay verebilir.
+    const twoHands=hands>=2 && cover>=15 && n>=55 && score>=.6 && diam>=100 && ig<5 && og<5
     // Teflon turkuazı tezgâhta başka yerde yok; takılı teflon piston elde de tezgâhta da onaylanır.
     // Deliğe sarkan (centerSpill) ya da yüzeyde duran (faceSpill) teflon yuvaya oturmamış sayılır.
     const greenI=deviation<49 && centerSpill<=9 && faceSpill<=5 &&
@@ -237,7 +249,7 @@
         deviation<=45 && ig>=10 && og<13 && ok>=11
     // Eğik bakışta dış teflonun yalnızca yakın yarısı görünür; çevrenin ~%40'ı yeterli.
     const greenO=n>=58 && diam>=95 && score>=.49 && deviation<49
-    return [blackI ? Math.min(1,.65*ib/20) : 0, greenI ? Math.min(1,.65*ig/19) : 0,
+    return [Math.max(blackI ? Math.min(1,.65*ib/20) : 0, twoHands ? .7 : 0), greenI ? Math.min(1,.65*ig/19) : 0,
             blackO ? Math.min(1,.65*ob/18) : 0, greenO ? Math.min(1,.65*og/40) : 0]
   }
 
