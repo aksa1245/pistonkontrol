@@ -31,6 +31,17 @@ ELLE ONAY (ŞİFRELİ)
 - Elle onaylanan adım kayıtta "Elle onaylandı" olarak görünür.
 - Şifre değiştirmek için: Ayarlar > Elle onay şifresi > Şifreyi değiştir.
 
+BİRDEN FAZLA PİSTON
+- Bir piston 8/8 tamamlanınca program 2 saniye sonra kendiliğinden yeni çevrime geçer
+  (ekranda "Piston 2", "Piston 3"...). Kamerayı kapatıp açmaya gerek yoktur.
+- Her pistonun kaydı ayrı dosyaya yazılır (dosya adının sonunda "piston2" gibi).
+- Operasyon bitince "Çevrimi bitir"e basın; başlamamış son çevrim uyarı vermez.
+
+YÜZ GİZLEME
+- Kamera bir insan yüzü görürse yüz ekranda bulanık, video kayıtlarında mozaikli olur.
+- Bu özellik yalnızca "PistonKontrol.bat" ile açılan pencerede çalışır.
+- İlk kullanımda kameraya yüzünüzü gösterip bulanıklaştığını kontrol edin.
+
 SORUN OLURSA
 - Yanlış kamera açılırsa: pencerenin üstündeki kamera simgesinden doğru kamerayı seçip sayfayı yenileyin (F5).
 - Program açılmazsa: "PistonKontrol.bat" dosyasına tekrar çift tıklayın.

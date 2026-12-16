@@ -59,3 +59,4 @@ dialog .pick{font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(-
 .step .manual:hover{background:#d2f0e2}.step+.step .manual{}
 dialog input[type=password]{font-size:16px;padding:8px 10px;border:1px solid var(--edge);border-radius:8px;width:52%;background:#f8fafb}
 .pinerr{color:var(--red)!important;font-weight:600}.event.manual{color:#0c6b4f;font-weight:540}
+.faceblur{position:absolute;pointer-events:none;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);background:#5a6470aa;border-radius:10px}

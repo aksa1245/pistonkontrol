@@ -205,6 +205,42 @@ function box(b){
   const [x,y,w,h]=b,clipped=[x,y,Math.min(w,1-x),Math.min(h,1-y)];
   ['left','top','width','height'].forEach((k,i)=>$('box').style[k]=Math.max(0,clipped[i])*100+'%');
 }
+// Yüz gizleme (kullanıcı, 16.12.2026): operatör yüzleri ekranda ve video kayıtlarında görünmez.
+// Yüz bulma tarayıcının kendi özelliğiyle cihazda yapılır (bilgisayar sürümünde başlatıcı açar); görüntü dışarı gitmez.
+// Bulunan yüz 1,5 sn boyunca kapalı tutulur; kayıtta mozaik, ekranda bulanık kutu olur. Analiz motoru ham kareyi kullanır.
+let faceDet=null;
+function faceSetup(){if(faceDet||!('FaceDetector' in window))return;try{faceDet=new FaceDetector({fastMode:true,maxDetectedFaces:6})}catch{faceDet=null}}
+let faces=[],faceAt=-9,faceBusy=false;
+function findFaces(){
+  if(!faceDet||faceBusy)return;
+  faceBusy=true;const W=canvas.width,H=canvas.height;
+  faceDet.detect(canvas).then(list=>{
+    // Yüzün çevresi de (saç, kulak) kapansın: kutu %60 büyütülür.
+    faces=list.map(f=>{const b=f.boundingBox,m=.3;return[(b.x-b.width*m)/W,(b.y-b.height*m)/H,b.width*(1+2*m)/W,b.height*(1+2*m)/H]});
+    if(faces.length)faceAt=performance.now();
+  }).catch(()=>{}).finally(()=>{faceBusy=false});
+}
+function liveFaces(){return performance.now()-faceAt<1500?faces:[]}
+function faceBoxes(){
+  const list=liveFaces(),host=$('surface');
+  host.querySelectorAll('.faceblur').forEach((e,i)=>{if(i>=list.length)e.remove()});
+  list.forEach((f,i)=>{
+    let e=host.querySelectorAll('.faceblur')[i];
+    if(!e){e=document.createElement('div');e.className='faceblur';host.append(e)}
+    ['left','top','width','height'].forEach((k,j)=>e.style[k]=f[j]*100+'%');
+  });
+}
+// Kayıt ve son kare için: kutuları kaba mozaikle kapatır. sx,sy,sw,sh: analiz karesinin çizilen görüntüdeki yeri.
+const tiny=document.createElement('canvas');
+function mosaic(g,sx,sy,sw,sh){
+  for(const [x,y,w,h] of liveFaces()){
+    const X=Math.max(0,sx+x*sw),Y=Math.max(0,sy+y*sh),Wd=Math.min(g.canvas.width-X,w*sw),Hd=Math.min(g.canvas.height-Y,h*sh);
+    if(Wd<2||Hd<2)continue;
+    tiny.width=8;tiny.height=Math.max(2,Math.round(8*Hd/Wd));
+    const t=tiny.getContext('2d');t.drawImage(g.canvas,X,Y,Wd,Hd,0,0,tiny.width,tiny.height);
+    g.save();g.imageSmoothingEnabled=false;g.drawImage(tiny,0,0,tiny.width,tiny.height,X,Y,Wd,Hd);g.restore();
+  }
+}
 function idle(){
   feed.hidden=true;still.hidden=true;$('surface').hidden=true;$('blueprint').hidden=false;
   $('tag').textContent='Kamera kapalı';$('quality').textContent=online?'Analiz hazır':'Analiz yükleniyor…';
@@ -258,8 +294,23 @@ function recStart(){
   if(!window.MediaRecorder||!stream)return;
   try{
     const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(m=>MediaRecorder.isTypeSupported(m));
-    const r=new MediaRecorder(new MediaStream(stream.getVideoTracks()),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
+    // Yüz bulma varsa kayıt, yüzleri mozaiklenmiş kopyadan alınır (saniyede 25 kare, en çok 1280 piksel).
+    let track=stream.getVideoTracks(),rc=null,draw=null;
+    if(faceDet){
+      rc=document.createElement('canvas');const g=rc.getContext('2d',{alpha:false});
+      draw=()=>{
+        if(!feed.videoWidth)return;
+        const vw=feed.videoWidth,vh=feed.videoHeight,k=Math.min(1,1280/Math.max(vw,vh));
+        if(rc.width!==Math.round(vw*k)){rc.width=Math.round(vw*k);rc.height=Math.round(vh*k)}
+        g.drawImage(feed,0,0,rc.width,rc.height);
+        const dz=digitalZoom(),cw=rc.width/dz,ch=rc.height/dz;
+        mosaic(g,(rc.width-cw)/2,(rc.height-ch)/2,cw,ch);
+      };
+      draw();track=rc.captureStream(25).getVideoTracks();
+    }
+    const r=new MediaRecorder(new MediaStream(track),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
     r.chunks=[];r.dir=recTarget;r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
+    if(rc){const loop=setInterval(()=>{if(rec!==r){clearInterval(loop);return}draw()},40)}
   }catch{rec=null}
 }
 function recStop(label){
@@ -287,6 +338,26 @@ function recStop(label){
   };
   try{r.stop()}catch{}
 }
+// Sıradaki piston (kullanıcı, 16.12.2026): operatör bir operasyonda 3 piston yapar. Tam çevrimde 8/8 olunca 2 sn sonra
+// çevrim kendiliğinden kapanır (kayıt dosyası ve lamba rengi bu pistona göre), kamera kapanmadan yeni çevrim başlar.
+// Lamba yeni pistonun ilk adımı onaylanınca söner.
+// Yeni çevrimin ilk 5 sn'si sayılmaz: bitmiş piston hâlâ aparatta/görüntüde (01.01.15: 2,7 sn sonra eski pistonun
+// iç O-ringi yeni pistonun adımı sanıldı); operatör bu sürede pistonu alıp yenisini eline alır.
+let pistonNo=1,doneAt=null,lampHold=false,restartAt=null;
+function nextPiston(t){
+  seq.close(t,'Piston '+pistonNo+' tamam');
+  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind:source,piston:pistonNo,events:seq.events,status:seq.status(),count:frameCount,hz:0,ms:0,p90:0,gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'×'});
+  if(results.length>20)results.shift();
+  const flagged=seq.flags.size>0;
+  if(source==='live'){recStop((flagged?'kontrol':seq.events.some(e=>e.kind==='manual')?'elle':'tamam')+'-piston'+pistonNo);recStart()}
+  lamp(flagged?'kirmizi':'yesil');lampHold=true;
+  pistonNo++;doneAt=null;restartAt=t;
+  resetSequence();
+  seq.event(t,'cycle','next','Piston '+pistonNo+' · yeni çevrim kendiliğinden başladı');
+  worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun});
+  pistonTag();render();
+}
+function pistonTag(){$('tag').textContent=(source==='file'?'Video analizi':rec?'Canlı · kayıt':'Canlı')+' · Piston '+pistonNo}
 function release(){
   clearTimeout(timer);clearInterval(watchdog);processing=false;pendingEnd=false;
   if(stream){stream.getTracks().forEach(k=>{k.onended=null;k.stop()});stream=null}
@@ -295,22 +366,25 @@ function release(){
   if(url){URL.revokeObjectURL(url);url=null}
   lock?.release().catch(()=>{});lock=null;
   meter?.disconnect();meter=null;
-  hwZoom=null;feed.style.transform='';$('target').hidden=true;
+  hwZoom=null;feed.style.transform='';$('target').hidden=true;faces=[];faceAt=-9;faceBoxes();
 }
 function finish(reason='Çevrim sonu',error=''){
   if(!source)return;
   const kind=source;source='';run++;focusMode(false);
   if(error)seq.alert(frameTime,'input',error);
-  seq.close(frameTime,reason);
+  // Son pistondan sonra kendiliğinden açılan, hiç adımı olmayan çevrim eksik sayılmaz; kaydı atılır (lamba son pistonun renginde kalır).
+  const empty=pistonNo>1&&!seq.flags.size&&seq.remaining().length===seq.steps.length;
+  if(empty)seq.event(frameTime,'cycle','end','Çevrim bitti · '+(pistonNo-1)+' piston tamamlandı');else seq.close(frameTime,reason);
   const hz=frameTime>0?Math.round(frameCount/frameTime*10)/10:0,sorted=[...msList].sort((a,b)=>a-b),pick=p=>sorted.length?Math.round(sorted[Math.floor(sorted.length*p)]):0;
-  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount,hz,ms:pick(.5),p90:pick(.9),gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'× '+(hwZoom?'kamera':'dijital')});
+  if(!empty)results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount,hz,ms:pick(.5),p90:pick(.9),gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'× '+(hwZoom?'kamera':'dijital')});
   if(results.length>20)results.shift();
   if(frameCount){
-    still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);
+    still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);mosaic(still.getContext('2d'),0,0,still.width,still.height);
     still.hidden=false;feed.hidden=true;
   }else idle();
   // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
-  if(kind==="live"){recStop(seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam");lamp(seq.flags.size?"kirmizi":"yesil")}
+  if(kind==="live"&&empty&&rec){rec.chunks=[];rec.ondataavailable=null}
+  if(kind==="live"){recStop((seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam")+(pistonNo>1?"-piston"+pistonNo:""));if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Operasyonu kontrol et · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
@@ -336,9 +410,11 @@ function loadEngine(){
       ticks.push(d.t);while(ticks.length>2&&d.t-ticks[1]>3)ticks.shift();
       const elapsed=d.t-ticks[0],hz=elapsed?(ticks.length-1)/elapsed:0;
       if(seq.remaining().length&&elapsed>2.3&&hz<3){slowSince??=d.t;if(d.t-slowSince>=1.5)seq.alert(d.t,'slow','Kare hızı düşük. Adımlar kaçabilir. Diğer uygulamaları kapatıp tekrar deneyin.')}else slowSince=null;
-      seq.observe(d.t,d.scores,d.blocked||d.frozen);
+      if(restartAt===null||d.t-restartAt>=5)seq.observe(d.t,d.scores,d.blocked||d.frozen);
+      if(lampHold&&seq.remaining().length<seq.steps.length){lamp('kapali');lampHold=false}
+      if(seq.mode==='full'&&!seq.remaining().length){doneAt??=d.t;if(d.t-doneAt>=2){nextPiston(d.t);box(null);schedule();return}}
       const rp=seq.remaining().some(k=>MODES.rings.includes(k));if(ringPhase&&!rp){ticks=[d.t];slowSince=null}ringPhase=rp;
-      box(d.box);$('timer').textContent=time(d.t);
+      box(d.box);$('timer').textContent=time(d.t);faceBoxes();
       const quality=elapsed<.55?'Analiz ediliyor':hz.toFixed(1).replace('.',',')+' Hz';
       $('quality').textContent=(d.blocked?'Kadrajı kontrol edin':quality)+(soundLevel===null?'':' · '+soundLevel+' dBFS');
       if(seq.events.length!==old)render();
@@ -380,6 +456,7 @@ function grab(){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;fit()}
   try{
     c.drawImage(feed,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);measure(t);
+    if(frameCount%3===0)findFaces();
     const rgba=c.getImageData(0,0,w,h).data.buffer;
     processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,rings:seq.remaining().some(k=>MODES.rings.includes(k))},[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
@@ -421,13 +498,14 @@ async function begin(file){
     if(file)feed.playbackRate=.65;
     applyZoom();
     if(document.hidden)throw Error('Başlatırken ekranı açık tutun.');
+    faceSetup();
     resetSequence();source=file?'file':'live';run++;const id=run;
     started=lastSeen=performance.now();nextTime=0;
     if(silent)warn('Mikrofon açılamadı. Kamera analizi sürüyor.');
     if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
     feed.onresize=orient;orient();
     if(!file){recStart();lamp("kapali")}
-    stage.classList.add('active');$('tag').textContent=file?'Video analizi':rec?'Canlı · kayıt':'Canlı';
+    pistonNo=1;doneAt=null;lampHold=false;restartAt=null;stage.classList.add('active');pistonTag();
     if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
     feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};

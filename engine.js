@@ -1,6 +1,6 @@
 /* OpenCV runs in this worker. No video, audio or detection results leave the device. */
 'use strict';
-let heldSeen=-9, pend=null, seat=null, held=null, cvapi, rings, zoomRings, fixture, scene, old, frozenSince, frameNo=0, lastContext={}, sharpen=false;
+let heldW=0, heldSeen=-9, pend=null, seat=null, held=null, cvapi, rings, zoomRings, fixture, scene, old, frozenSince, frameNo=0, lastContext={}, sharpen=false;
 function init() {
   try {
     importScripts('opencv.js','rings.js','fixture.js','seat.js','context.js');
@@ -19,7 +19,7 @@ function reset(mode) {
   // Aparat bölümünde piston izleme denendi (16.12.2026): elde tutulan kamerada çerçeve aparat, boş silindir ve tepsi arasında atlıyor; sabit kamerayla yeniden ele alınacak.
   rings=mode==='fixture'?null:new Rings(cvapi);
   zoomRings=rings?new Rings(cvapi):null;
-  held=null;pend=null;heldSeen=-9;
+  held=null;pend=null;heldSeen=-9;heldW=0;
   fixture=mode==='rings'?null:new Fixture(cvapi);
   seat=mode==='rings'?null:new Seat(cvapi);
   scene=new Context(cvapi);
@@ -94,12 +94,16 @@ onmessage=({data:d})=>{
         const same=(p,q)=>{const[hx,hy,hw,hh]=p,[x,y,w,h]=q,k=w/hw;return Math.abs(x+w/2-hx-hw/2)<.25*hw&&Math.abs(y+h/2-hy-hh/2)<.25*hh&&k>.75&&k<1.33};
         const fb=b2&&b2.piston>=.4&&b2.box?b2.box:null;
         // İzlenen piston hâlâ görülüyorsa (0,5 sn içinde) odak başka yere geçmez (01.01.15: 1 sn'de butona atlıyordu).
-        if(fb&&(!held||same(held,fb))){held=fb;pend=null;heldSeen=t}
+        if(fb&&(!held||same(held,fb))){if(!held)heldW=fb[2];held=fb;pend=null;heldSeen=t}
         // Piston ölçüsü bellidir (kullanıcı): odak yalnız izlenen pistona benzer büyüklükte (0,6–1,6 kat) bir şekle geçer;
         // 01.01.15'te iki kat büyük buton/kablo bölgesine atlıyordu.
-        else if(fb&&b2.near>=.2&&t-heldSeen>=.5&&(!held||(fb[2]/held[2]>.6&&fb[2]/held[2]<1.6))){
+        // 16.12.2026 (16.17.24, 2,5 sn): ilk yakalanan pistonun 1,5 katı büyüklükteki buton/kablo bölgesine geçiyordu;
+        // boy artık ilk yakalanan pistona göre (0,7–1,4 kat) ölçülür.
+        // Halka kanıtı olan (O-ring/teflon görülen) şekil, eski kural (o anki çerçevenin 0,6–1,6 katı) ile de kabul edilir:
+        // 09.52.42'de ilk yakalanan şekil küçük olduğu için elindeki gerçek piston 1,4 sınırına takılıyordu.
+        else if(fb&&b2.near>=.2&&t-heldSeen>=.5&&(!held||(fb[2]/heldW>.7&&fb[2]/heldW<1.4)||(fb[2]/held[2]>.6&&fb[2]/held[2]<1.6&&Math.max(b2.inner_black||0,b2.inner_green||0,b2.outer_green||0)>=.65))){
           if(pend&&same(pend.box,fb))pend.n++;else pend={box:fb,n:1};
-          if(pend.n>=5){held=fb;pend=null}
+          if(pend.n>=5){held=fb;heldW=fb[2];pend=null}
         }
         else if(held&&a.box&&same(held,a.box)){held=a.box;heldSeen=t}
         if(held&&a.box&&same(held,a.box))heldSeen=t;
