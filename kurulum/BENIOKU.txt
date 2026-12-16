@@ -21,6 +21,9 @@ KAYITLAR
 - Dosya adı tarih, saat ve sonucu içerir.
 - Kayıtlar yalnızca bu bilgisayarda kalır, hiçbir yere gönderilmez.
 - Bir dakikalık kayıt yaklaşık 30 MB tutar.
+- "Kamerayı başlat"tan sonra her görüntü kaydedilir: adımı olmayan son çevrim de silinmez ("bos" adıyla
+  ana klasöre), çok uzun çevrimler 10 dakikada bir "parca" adıyla ayrı dosyaya yazılır.
+- Pencereyi kapatmadan önce "Çevrimi bitir"e basın; basmadan kapatırsanız program onay sorar.
 - Program arka planda da çalışır: başka bir program öne gelse de analiz ve kayıt sürer.
 - Bilgisayar ekran koruyucuya geçmesin veya kilitlenmesin; kamera durabilir.
 

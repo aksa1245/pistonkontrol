@@ -311,10 +311,12 @@ function recStart(){
     const r=new MediaRecorder(new MediaStream(track),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
     r.chunks=[];r.t0=frameTime;r.dir=recTarget;r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
     if(rc){const loop=setInterval(()=>{if(rec!==r){clearInterval(loop);return}draw()},40)}
+    // Uzun çevrimde bellek dolmasın: kayıt 10 dakikada bir "parca" olarak yazılır, çevrim sürer.
+    r.split=setTimeout(()=>{if(rec===r&&source==="live"){recStop("parca"+(pistonNo>1?"-piston"+pistonNo:""));recStart()}},6e5);
   }catch{rec=null}
 }
 function recStop(label,log=true){
-  const r=rec;rec=null;if(!r)return;
+  const r=rec;rec=null;if(!r)return;clearTimeout(r.split);
   const d=new Date(),p=n=>String(n).padStart(2,"0");
   const name="PistonKontrol-kayit-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+"-"+p(d.getMinutes())+"-"+p(d.getSeconds())+"-"+label;
   // Olay kaydı (kullanıcı, 16.12.2026): bilgisayar sürümünde videonun yanına aynı adla .csv kendiliğinden yazılır
@@ -392,8 +394,8 @@ function finish(reason='Çevrim sonu',error=''){
     still.hidden=false;feed.hidden=true;
   }else idle();
   // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
-  if(kind==="live"&&empty&&rec){rec.chunks=[];rec.ondataavailable=null}
-  if(kind==="live"){recStop((seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam")+(pistonNo>1?"-piston"+pistonNo:""),!empty);if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
+  // Kullanıcı (16.12.2026): her görüntü kayda girsin; adımı olmayan son çevrim de silinmez, "bos" adıyla ana klasöre yazılır.
+  if(kind==="live"){recStop(empty?"bos-piston"+pistonNo:(seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam")+(pistonNo>1?"-piston"+pistonNo:""));if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Operasyonu kontrol et · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
@@ -535,6 +537,8 @@ $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)begin
 // Telefonda arka planda kamera kapandığı için çevrim durdurulur.
 const DESKTOP=location.hostname==='localhost'&&location.port==='8765';
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&source&&!DESKTOP)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
+// Kayıt sürerken pencere kapatılmak istenirse tarayıcı onay sorar (son video kaybolmasın).
+window.addEventListener('beforeunload',e=>{if(source==='live'&&rec){e.preventDefault();e.returnValue=''}});
 window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
   const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
