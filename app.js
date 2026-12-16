@@ -105,7 +105,7 @@ function signal(){
       g.gain.exponentialRampToValueAtTime(.001,start+.55);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.56);
     });
   };
-  if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Alarm sesi engellendi. Telefonun ses ayarını kontrol edin.'));
+  if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Uyarı sesi engellendi. Telefonun ses ayarını kontrol edin.'));
 }
 function render(){
   const todo=seq.remaining(),found=Object.keys(seq.found).length;
@@ -130,8 +130,8 @@ function render(){
   }else if(alarms.length){
     const last=alarms[alarms.length-1];
     const reason=seq.flags.has('no_tool')?'Aparat kullanımı doğrulanamadı. '+(found<4&&seq.mode==='full'?'Halka adımlarını da kontrol edin.':'Pistonun aparata yerleşmesini ve iki yönde dönüşü kontrol edin.'):last.message;
-    status('alarm','Alarm · Kontrol gerekli',reason);
-    if(source){$('tag').textContent='Alarm · '+(seq.flags.has('slow')?'Düşük hız':'Kontrol edin')}
+    status('alarm','Operasyonu kontrol et',reason);
+    if(source){$('tag').textContent='Operasyonu kontrol et'+(seq.flags.has('slow')?' · Düşük hız':'')}
   }else if(!todo.length)status('review','Adımlar gözlendi','Parça adedi ve tam oturma için fiziksel kontrol yapın.');
   else if(source)status('','Sıradaki · '+(todo[0]==='cw'?'Sağa ve sola dönüş':LABEL[todo[0]]),'Parçayı pistona yaklaştırıp kameraya gösterin. İşlem bittiğinde çevrimi bitirin.');
   else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Pistonu aparata yerleştirip kolun iki yöndeki hareketini net gösterin.':'');
@@ -177,7 +177,7 @@ $('trial').onclick=()=>{
   enableAudio();warn();idle();resetSequence('fixture');sim=true;
   let t=0;
   for(const k of ['loaded','ccw'])for(let i=0;i<7;i++)seq.observe(t+=.1,{[k]:1,...(k==='ccw'?{cap:1}:{})});
-  seq.close(t,'Deneme');$('tag').textContent='Alarm denemesi';$('quality').textContent=$('sound').checked?'Ses testi':'Ses kapalı';
+  seq.close(t,'Deneme');$('tag').textContent='Uyarı denemesi';$('quality').textContent=$('sound').checked?'Ses testi':'Ses kapalı';
   render();
 };
 // Canlı kamera kaydı (kullanıcı, 16.12.2026): çevrim bitince video İndirilenler klasörüne kaydedilir;
@@ -267,9 +267,9 @@ function finish(reason='Çevrim sonu',error=''){
     still.hidden=false;feed.hidden=true;
   }else idle();
   // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
-  if(kind==="live"){recStop(seq.flags.size?"alarm":"tamam");lamp(seq.flags.size?"kirmizi":"yesil")}
+  if(kind==="live"){recStop(seq.flags.size?"kontrol":"tamam");lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
-  $('tag').textContent=seq.flags.size?'Alarm · Çevrim bitti':'Çevrim bitti';
+  $('tag').textContent=seq.flags.size?'Operasyonu kontrol et · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
 }
 $('finish').onclick=()=>finish();
@@ -408,7 +408,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&source&&!D
 window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
   const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
-  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Alarm':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
   const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);

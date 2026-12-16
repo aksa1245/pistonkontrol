@@ -73,7 +73,7 @@
 <button id="start" class="primary" disabled><svg><use href="#camera"/></svg><span>Kamerayı başlat</span></button>
 <button id="finish" hidden class="danger"><svg><use href="#stop"/></svg>Çevrimi bitir</button>
 </div>
-<div class="extras" id="extras"><button id="trial"><svg><use href="#bell"/></svg>Alarmı dene</button><button id="choose"><svg><use href="#folder"/></svg>Video seç</button></div>
+<div class="extras" id="extras"><button id="trial"><svg><use href="#bell"/></svg>Uyarıyı dene</button><button id="choose"><svg><use href="#folder"/></svg>Video seç</button></div>
 <input type="file" id="file" accept="video/*" hidden>
 <div class="privacy"><svg><use href="#lock"/></svg>Görüntü ve ses bu cihazda işlenir.</div>
 </div>
@@ -88,7 +88,7 @@
 <div class="row"><h2>Olay kaydı</h2><button id="save">CSV indir</button></div><div id="log"></div></section>
 <footer>Deneme sürümü · Parça adedini ve tam oturmayı elle kontrol edin.<br><span id="offline">İlk açılışta internet gerekir.</span></footer>
 </main>
-<div id="flashOv" hidden><strong>ALARM</strong><span id="flashMsg"></span></div>
+<div id="flashOv" hidden><strong>OPERASYONU KONTROL ET</strong><span id="flashMsg"></span></div>
 <dialog id="settingsD">
 <div class="row"><h2>İzleme ayarları</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
 <label id="camRow" hidden>Kamera<select id="camsel"><option value="">Otomatik</option></select></label>
@@ -96,7 +96,7 @@
 <label>Sesli uyarı<input id="sound" type="checkbox" checked></label>
 <label id="spkRow" hidden>Hoparlör<select id="spksel"><option value="">Varsayılan</option></select></label>
 <label>Işıklı uyarı (ekran)<input id="flash" type="checkbox" checked></label>
-<p>Alarmda ekran kırmızı yanıp söner; işitme engelli çalışanlar için. Uyarı, ekrandaki herhangi bir yere dokunulunca ya da 10 saniye sonra durur.</p>
+<p>Uyarıda ekran kırmızı yanıp söner; işitme engelli çalışanlar için. Uyarı, ekrandaki herhangi bir yere dokunulunca ya da 10 saniye sonra durur.</p>
 <label>Bulanık kamera (webcam)<input id="soft" type="checkbox"></label>
 <p>Görüntü bulanıksa açın. Analizden önce görüntü netleştirilir. Net telefon kamerasında kapalı tutun.</p>
 <label>Ortam sesini ölç<input id="mic" type="checkbox"></label>
@@ -108,10 +108,10 @@
 <dialog id="guideD">
 <div class="row"><h2>Saha denemesi</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
 <h3>1 · Telefonu sabitleyin</h3><p>Safari veya Chrome kullanın. Telefonu dik tutun. Arka kamerayı hafif eğik tutun. Piston çapı kadrajın kısa kenarının yaklaşık üçte biri olsun. Parlak yansımaları azaltın.</p>
-<h3>2 · Kontrolü başlatın</h3><p>Önce “Alarmı dene” ile sesi kontrol edin. Telefonun sesini sonuna kadar açın. Kontrol kapsamını seçip kamerayı başlatın. İç siyah ve dış kahverengi O-ringleri teflonla örtmeden önce en az bir saniye net gösterin. Aparat kolunun ucu iki yönde de görünmeli.</p>
+<h3>2 · Kontrolü başlatın</h3><p>Önce “Uyarıyı dene” ile sesi kontrol edin. Telefonun sesini sonuna kadar açın. Kontrol kapsamını seçip kamerayı başlatın. İç siyah ve dış kahverengi O-ringleri teflonla örtmeden önce en az bir saniye net gösterin. Aparat kolunun ucu iki yönde de görünmeli.</p>
 <h3>3 · Çevrimi bitirin</h3><p>Her piston için bir çevrim başlatın. Eksik, sırasız veya görünmeyen adımlar uyarı üretir. Uygulamayı ön planda tutun. Hız düşükse tekrar deneyin.</p>
 <h3>Telefona ekleme</h3><p>iPhone’da Safari’nin Paylaş menüsünden, Android’de Chrome menüsünden Ana Ekrana Ekle seçeneğini kullanın. İlk yüklemede çevrimdışı hazırlığın bitmesini bekleyin.</p>
-<h3>Sonuçların sınırı</h3><p>Bu pilot üç örneğe göre ayarlandı. Tam oturmayı, torku ve parça adedini ölçmez. Alarmı fiziksel kontrolle değerlendirin. Kayıtlar sekme kapanınca silinir.</p>
+<h3>Sonuçların sınırı</h3><p>Bu pilot üç örneğe göre ayarlandı. Tam oturmayı, torku ve parça adedini ölçmez. Uyarıları fiziksel kontrolle değerlendirin. Kayıtlar sekme kapanınca silinir.</p>
 <button data-close class="primary">Anladım</button>
 </dialog>
 <script src="sequence.js"></script><script src="app.js"></script>

@@ -12,15 +12,15 @@ KURULUM
 KAYITLAR
 - Canlı kamera görüntüsü otomatik kaydedilir.
 - Çevrim bitince video, masaüstündeki "PistonKontrol-Kayitlar" klasörüne kaydedilir.
-- Dosya adı tarih, saat ve sonucu içerir (tamam / alarm).
+- Dosya adı tarih, saat ve sonucu içerir (tamam / kontrol).
 - Kayıtlar yalnızca bu bilgisayarda kalır, hiçbir yere gönderilmez.
 - Bir dakikalık kayıt yaklaşık 30 MB tutar.
 - Program arka planda da çalışır: başka bir program öne gelse de analiz ve kayıt sürer.
 - Bilgisayar ekran koruyucuya geçmesin veya kilitlenmesin; kamera durabilir.
 
 UYARILAR
-- Alarmda hoparlörden zil sesi çalar ve ekran kırmızı yanıp söner (Ayarlar'dan açılıp kapatılabilir).
-- Işıklı kule lambası: çevrim alarmsız bitince YEŞİL, alarm olunca KIRMIZI yanar.
+- "Operasyonu kontrol et" uyarısında hoparlörden zil sesi çalar ve ekran kırmızı yanıp söner (Ayarlar'dan açılıp kapatılabilir).
+- Işıklı kule lambası: çevrim alarmsız bitince YEŞİL, "Operasyonu kontrol et" uyarısında KIRMIZI yanar.
   Renk bir sonraki çevrim başlayınca söner. Lamba ayarı "isik.json" dosyasındadır;
   lamba alındığında bu dosya lambaya göre doldurulacak. Boşken lamba kullanılmaz.
 - Kamera ve hoparlör, Ayarlar'dan seçilir (ilk kamera izninden sonra listede görünür).
