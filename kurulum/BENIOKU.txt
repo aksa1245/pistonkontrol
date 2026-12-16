@@ -16,6 +16,8 @@ KAYITLAR
     Tamam      : uyarısız ve elle onaysız biten çevrimler
     Kontrol    : "Operasyonu kontrol et" uyarısı olan çevrimler
     Elle-Onay  : şifreyle elle onaylanan adımı olan çevrimler
+- Her videonun yanına aynı adla bir olay kaydı (.csv, Excel ile açılır) kendiliğinden kaydedilir:
+  hangi adımın kaçıncı saniyede onaylandığı, uyarılar ve elle onaylar. "CSV indir"e basmaya gerek yoktur.
 - Dosya adı tarih, saat ve sonucu içerir.
 - Kayıtlar yalnızca bu bilgisayarda kalır, hiçbir yere gönderilmez.
 - Bir dakikalık kayıt yaklaşık 30 MB tutar.

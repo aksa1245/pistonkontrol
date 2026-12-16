@@ -309,14 +309,23 @@ function recStart(){
       draw();track=rc.captureStream(25).getVideoTracks();
     }
     const r=new MediaRecorder(new MediaStream(track),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
-    r.chunks=[];r.dir=recTarget;r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
+    r.chunks=[];r.t0=frameTime;r.dir=recTarget;r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
     if(rc){const loop=setInterval(()=>{if(rec!==r){clearInterval(loop);return}draw()},40)}
   }catch{rec=null}
 }
-function recStop(label){
+function recStop(label,log=true){
   const r=rec;rec=null;if(!r)return;
   const d=new Date(),p=n=>String(n).padStart(2,"0");
   const name="PistonKontrol-kayit-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+"-"+p(d.getMinutes())+"-"+p(d.getSeconds())+"-"+label;
+  // Olay kaydı (kullanıcı, 16.12.2026): bilgisayar sürümünde videonun yanına aynı adla .csv kendiliğinden yazılır
+  // (adımların ve uyarıların saniyeleri, elle onaylar). "Video saniyesi" kaydın kendi süresidir.
+  if(log&&recServer){
+    const t0=r.t0||0,q=v=>'"'+String(v).replaceAll('"','""')+'"',sec=x=>x.toFixed(1).replace('.',',');
+    const rows=[['Video saniyesi','Kamera saniyesi','Tür','Olay'].map(q).join(';')]
+      .concat(seq.events.map(e=>[sec(Math.max(0,e.t-t0)),sec(e.t),({step:'Adım',alarm:'Uyarı',manual:'Elle onay',cycle:'Çevrim',note:'Not',context:'Ortam',sound:'Ses'})[e.kind]||e.kind,e.message].map(q).join(';')))
+      .concat([[ '','','Sonuç',seq.flags.size?'Operasyonu kontrol et':'Tamam'].map(q).join(';')]);
+    fetch('/kayit/'+encodeURIComponent(name+'.csv'),{method:'PUT',body:new Blob(['\ufeff',rows.join('\r\n')],{type:'text/csv;charset=utf-8'})}).catch(()=>{});
+  }
   const dir=r.dir;
   r.onstop=async()=>{
     const type=r.mimeType||"video/webm",blob=new Blob(r.chunks,{type});r.chunks=[];
@@ -384,7 +393,7 @@ function finish(reason='Çevrim sonu',error=''){
   }else idle();
   // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
   if(kind==="live"&&empty&&rec){rec.chunks=[];rec.ondataavailable=null}
-  if(kind==="live"){recStop((seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam")+(pistonNo>1?"-piston"+pistonNo:""));if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
+  if(kind==="live"){recStop((seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam")+(pistonNo>1?"-piston"+pistonNo:""),!empty);if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Operasyonu kontrol et · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
