@@ -44,8 +44,44 @@ function resetSequence(mode=scope()){
   ticks=[];msList=[];slowSince=prevT=null;gapMax=gapLong=0;ringPhase=seq.remaining().some(k=>MODES.rings.includes(k));alertCount=frameCount=frameTime=0;sim=false;soundLevel=null;peaks=[];lastPeak=-5;
   $('timer').textContent='00:00';$('box').hidden=true;stage.classList.remove('alert');
 }
+// Işıklı uyarı (kullanıcı, 16.12.2026): işitme engelli çalışanlar için alarmda tam ekran kırmızı yanıp sönme.
+// Dokununca ya da 10 sn sonra kapanır; yeni alarm gelirse yeniden başlar.
+let flashTimer=null;
+try{$('flash').checked=localStorage.getItem('pk-flash')!=='0'}catch{}
+$('flash').onchange=()=>{try{localStorage.setItem('pk-flash',$('flash').checked?'1':'0')}catch{}};
+function flashStop(){clearTimeout(flashTimer);$('flashOv').hidden=true}
+function flashAlarm(msg){
+  if(!$('flash').checked)return;
+  $('flashMsg').textContent=msg||'';$('flashOv').hidden=false;
+  clearTimeout(flashTimer);flashTimer=setTimeout(flashStop,10000);
+}
+$('flashOv').onclick=flashStop;
+// Kamera ve hoparlör seçimi (kullanıcı, 16.12.2026): bilgisayara takılı web kamerası ve hoparlör listeden seçilir.
+// Seçim bu cihazda saklanır. Cihaz adları kamera izni verildikten sonra görünür.
+const saved=k=>{try{return localStorage.getItem(k)||''}catch{return ''}};
+const canSink=!!(window.AudioContext&&AudioContext.prototype.setSinkId);
+async function listDevices(){
+  if(!navigator.mediaDevices?.enumerateDevices)return;
+  let all=[];try{all=await navigator.mediaDevices.enumerateDevices()}catch{return}
+  const fill=(sel,kind,first,name,key)=>{
+    const list=all.filter(d=>d.kind===kind&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications');
+    sel.replaceChildren(new Option(first,''));
+    list.forEach((d,i)=>sel.append(new Option(d.label||name+' '+(i+1),d.deviceId)));
+    const want=saved(key);if(want&&list.some(d=>d.deviceId===want))sel.value=want;
+    return list.length;
+  };
+  const cams=fill($('camsel'),'videoinput','Otomatik','Kamera','pk-cam');
+  $('camRow').hidden=!cams;
+  const spks=canSink?fill($('spksel'),'audiooutput','Varsayılan','Hoparlör','pk-spk'):0;
+  $('spkRow').hidden=!spks;
+}
+function applySink(){if(ac&&canSink)ac.setSinkId($('spksel').value||'').catch(()=>{})}
+$('camsel').onchange=()=>{try{localStorage.setItem('pk-cam',$('camsel').value)}catch{}};
+$('spksel').onchange=()=>{try{localStorage.setItem('pk-spk',$('spksel').value)}catch{};enableAudio();applySink()};
+navigator.mediaDevices?.addEventListener?.('devicechange',listDevices);
+listDevices();
 function enableAudio(){
-  try{const A=window.AudioContext||window.webkitAudioContext;if(A){ac??=new A();if(ac.state!=='running')ac.resume().catch(()=>{})}}catch{}
+  try{const A=window.AudioContext||window.webkitAudioContext;if(A){if(!ac){ac=new A();applySink()}if(ac.state!=='running')ac.resume().catch(()=>{})}}catch{}
   try{if(navigator.audioSession)navigator.audioSession.type=$('mic').checked?'auto':'playback'}catch{}
 }
 function signal(){
@@ -81,7 +117,7 @@ function render(){
   });
   const alarms=seq.events.filter(e=>e.kind==='alarm');
   stage.classList.toggle('alert',!!alarms.length);
-  if(alarms.length>alertCount){signal();alertCount=alarms.length}
+  if(alarms.length>alertCount){signal();flashAlarm(alarms[alarms.length-1].message);alertCount=alarms.length}
   if(sim){
     status('alarm','Deneme alarmı · Sağa dönüş eksik','Örnek senaryoda kol yalnızca sola çevrildi. Bu bir kamera sonucu değildir.');
   }else if(alarms.length){
@@ -128,7 +164,7 @@ $('zoom').onclick=()=>focusMode(!document.body.classList.contains('focus'));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')focusMode(false)});
 $('mode').onchange=()=>{warn();resetSequence();idle();render()};
 $('guide').onclick=()=>$('guideD').showModal();
-$('prefs').onclick=()=>$('settingsD').showModal();
+$('prefs').onclick=()=>{listDevices();$('settingsD').showModal()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('trial').onclick=()=>{
   enableAudio();warn();idle();resetSequence('fixture');sim=true;
@@ -311,8 +347,19 @@ async function begin(file){
     }else{
       if(!navigator.mediaDevices?.getUserMedia)throw Error('Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
       const video={facingMode:{ideal:$('facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
-      try{stream=await navigator.mediaDevices.getUserMedia({video,audio:$('mic').checked})}
-      catch(e){if(!$('mic').checked)throw e;stream=await navigator.mediaDevices.getUserMedia({video,audio:false});silent=true}
+      // Ayarlarda seçilen kamera; takılı değilse otomatik seçime dönülür.
+      const cam=$('camsel').value;
+      if(cam){delete video.facingMode;video.deviceId={exact:cam}}
+      const open=async v=>{
+        try{return await navigator.mediaDevices.getUserMedia({video:v,audio:$('mic').checked})}
+        catch(e){if(!$('mic').checked)throw e;silent=true;return await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+      };
+      try{stream=await open(video)}
+      catch(e){
+        if(!cam||!['OverconstrainedError','NotFoundError','NotReadableError'].includes(e.name))throw e;
+        delete video.deviceId;stream=await open(video);warn('Seçilen kamera bulunamadı. Başka bir kamera açıldı; Ayarlar\'dan kontrol edin.');
+      }
+      listDevices();
       if(stream.getAudioTracks().length&&ac){
         meter=ac.createAnalyser();meter.fftSize=2048;ac.createMediaStreamSource(stream).connect(meter);
       }

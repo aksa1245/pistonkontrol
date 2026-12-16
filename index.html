@@ -88,10 +88,15 @@
 <div class="row"><h2>Olay kaydı</h2><button id="save">CSV indir</button></div><div id="log"></div></section>
 <footer>Deneme sürümü · Parça adedini ve tam oturmayı elle kontrol edin.<br><span id="offline">İlk açılışta internet gerekir.</span></footer>
 </main>
+<div id="flashOv" hidden><strong>ALARM</strong><span id="flashMsg"></span></div>
 <dialog id="settingsD">
 <div class="row"><h2>İzleme ayarları</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
-<label>Kamera<select id="facing"><option value="environment">Arka kamera</option><option value="user">Ön kamera</option></select></label>
+<label id="camRow" hidden>Kamera<select id="camsel"><option value="">Otomatik</option></select></label>
+<label id="facingRow">Telefon kamerası<select id="facing"><option value="environment">Arka kamera</option><option value="user">Ön kamera</option></select></label>
 <label>Sesli uyarı<input id="sound" type="checkbox" checked></label>
+<label id="spkRow" hidden>Hoparlör<select id="spksel"><option value="">Varsayılan</option></select></label>
+<label>Işıklı uyarı (ekran)<input id="flash" type="checkbox" checked></label>
+<p>Alarmda ekran kırmızı yanıp söner; işitme engelli çalışanlar için. Uyarı, ekrandaki herhangi bir yere dokunulunca ya da 10 saniye sonra durur.</p>
 <label>Bulanık kamera (webcam)<input id="soft" type="checkbox"></label>
 <p>Görüntü bulanıksa açın. Analizden önce görüntü netleştirilir. Net telefon kamerasında kapalı tutun.</p>
 <label>Ortam sesini ölç<input id="mic" type="checkbox"></label>
