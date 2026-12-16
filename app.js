@@ -137,6 +137,30 @@ $('trial').onclick=()=>{
   seq.close(t,'Deneme');$('tag').textContent='Alarm denemesi';$('quality').textContent=$('sound').checked?'Ses testi':'Ses kapalı';
   render();
 };
+// Canlı kamera kaydı (kullanıcı, 16.12.2026): çevrim bitince video İndirilenler klasörüne kaydedilir;
+// sonra "Video seç" ile tekrar oynatılıp kurallar ayarlanabilir. Kayıt cihazdan dışarı gönderilmez.
+let rec=null;
+function recStart(){
+  if(!window.MediaRecorder||!stream)return;
+  try{
+    const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(m=>MediaRecorder.isTypeSupported(m));
+    const r=new MediaRecorder(new MediaStream(stream.getVideoTracks()),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
+    r.chunks=[];r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
+  }catch{rec=null}
+}
+function recStop(label){
+  const r=rec;rec=null;if(!r)return;
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  const name="PistonKontrol-kayit-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+"-"+p(d.getMinutes())+"-"+p(d.getSeconds())+"-"+label;
+  r.onstop=()=>{
+    const type=r.mimeType||"video/webm",blob=new Blob(r.chunks,{type});r.chunks=[];
+    if(!blob.size)return;
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name+(type.includes("mp4")?".mp4":".webm");
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    warn("Video kaydı İndirilenler klasörüne kaydedildi: "+a.download);
+  };
+  try{r.stop()}catch{}
+}
 function release(){
   clearTimeout(timer);clearInterval(watchdog);processing=false;pendingEnd=false;
   if(stream){stream.getTracks().forEach(k=>{k.onended=null;k.stop()});stream=null}
@@ -159,6 +183,7 @@ function finish(reason='Çevrim sonu',error=''){
     still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);
     still.hidden=false;feed.hidden=true;
   }else idle();
+  if(kind==="live")recStop(seq.flags.size?"alarm":"tamam");
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Alarm · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
@@ -261,7 +286,8 @@ async function begin(file){
     if(silent)warn('Mikrofon açılamadı. Kamera analizi sürüyor.');
     if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
     feed.onresize=orient;orient();
-    stage.classList.add('active');$('tag').textContent=file?'Video analizi':'Canlı';
+    if(!file)recStart();
+    stage.classList.add('active');$('tag').textContent=file?'Video analizi':rec?'Canlı · kayıt':'Canlı';
     if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
     feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};
