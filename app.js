@@ -346,7 +346,10 @@ async function begin(file){
 $('start').onclick=()=>begin(null);
 $('choose').onclick=()=>{enableAudio();$('file').click()};
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)begin(f)};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&source)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
+// Bilgisayar sürümünde (port 8765) program arka planda da çalışır (kullanıcı: deneme sırasında başka program öne gelir).
+// Telefonda arka planda kamera kapandığı için çevrim durdurulur.
+const DESKTOP=location.hostname==='localhost'&&location.port==='8765';
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&source&&!DESKTOP)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
 window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
   const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
