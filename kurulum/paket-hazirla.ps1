@@ -9,4 +9,6 @@ foreach ($d in $dosyalar) { Copy-Item -Force (Join-Path $Kaynak $d) $prog }
 Copy-Item -Force (Join-Path $PSScriptRoot 'sunucu.ps1') $Hedef
 Copy-Item -Force (Join-Path $PSScriptRoot 'PistonKontrol.bat') $Hedef
 Copy-Item -Force (Join-Path $PSScriptRoot 'BENIOKU.txt') $Hedef
+# Lamba ayarı yerinde doldurulmuşsa üzerine yazılmaz.
+if (-not (Test-Path (Join-Path $Hedef 'isik.json'))) { Copy-Item (Join-Path $PSScriptRoot 'isik.json') $Hedef }
 Write-Host "Paket hazır: $Hedef"

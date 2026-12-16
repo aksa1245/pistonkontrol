@@ -18,6 +18,13 @@ KAYITLAR
 - Program arka planda da çalışır: başka bir program öne gelse de analiz ve kayıt sürer.
 - Bilgisayar ekran koruyucuya geçmesin veya kilitlenmesin; kamera durabilir.
 
+UYARILAR
+- Alarmda hoparlörden zil sesi çalar ve ekran kırmızı yanıp söner (Ayarlar'dan açılıp kapatılabilir).
+- Işıklı kule lambası: çevrim alarmsız bitince YEŞİL, alarm olunca KIRMIZI yanar.
+  Renk bir sonraki çevrim başlayınca söner. Lamba ayarı "isik.json" dosyasındadır;
+  lamba alındığında bu dosya lambaya göre doldurulacak. Boşken lamba kullanılmaz.
+- Kamera ve hoparlör, Ayarlar'dan seçilir (ilk kamera izninden sonra listede görünür).
+
 SORUN OLURSA
 - Yanlış kamera açılırsa: pencerenin üstündeki kamera simgesinden doğru kamerayı seçip sayfayı yenileyin (F5).
 - Program açılmazsa: "PistonKontrol.bat" dosyasına tekrar çift tıklayın.

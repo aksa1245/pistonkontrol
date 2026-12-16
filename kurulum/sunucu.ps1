@@ -18,6 +18,22 @@ while ($l.IsListening) {
       # Program bu adresle kayıt klasörünün hazır olduğunu öğrenir.
       $b = [Text.Encoding]::UTF8.GetBytes('{"klasor":"PistonKontrol-Kayitlar"}')
       $res.ContentType = 'application/json'; $res.OutputStream.Write($b, 0, $b.Length)
+    } elseif ($p -match '^isik/(yesil|sari|kirmizi|kapali)$') {
+      # Işıklı kule lambası: isik.json'daki COM portuna o rengin komut baytları yazılır.
+      # Dosya yoksa ya da port boşsa lamba kapalı sayılır (503); program bunu sessizce geçer.
+      $renk = $matches[1]; $res.StatusCode = 503
+      $ayarDosyasi = Join-Path $PSScriptRoot 'isik.json'
+      if (Test-Path $ayarDosyasi) {
+        $ayar = Get-Content -Raw -Encoding UTF8 $ayarDosyasi | ConvertFrom-Json
+        $hex = $ayar.komutlar.$renk
+        if ($ayar.port -and $hex) {
+          $bytes = [byte[]]($hex -split '\s+' | Where-Object { $_ } | ForEach-Object { [Convert]::ToByte($_, 16) })
+          $sp = New-Object System.IO.Ports.SerialPort $ayar.port, ([int]$ayar.hiz), 'None', 8, 'One'
+          $sp.WriteTimeout = 1000
+          try { $sp.Open(); $sp.Write($bytes, 0, $bytes.Length) } finally { $sp.Close() }
+          $res.StatusCode = 204
+        }
+      }
     } elseif ($req.HttpMethod -eq 'PUT' -and $p -match '^kayit/([A-Za-z0-9_.-]{1,120})$') {
       $fs = [IO.File]::Create((Join-Path $Kayit $matches[1]))
       try { $req.InputStream.CopyTo($fs) } finally { $fs.Close() }

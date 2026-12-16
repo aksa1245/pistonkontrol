@@ -1,0 +1,11 @@
+{
+  "aciklama": "Işıklı kule lambası ayarı. Lamba alınınca port (örnek COM3), hız ve her rengin komut baytları (onaltılık, boşlukla ayrılmış) üreticinin belgesine göre doldurulur. Port boşken lamba kullanılmaz.",
+  "port": "",
+  "hiz": 9600,
+  "komutlar": {
+    "yesil": "",
+    "sari": "",
+    "kirmizi": "",
+    "kapali": ""
+  }
+}

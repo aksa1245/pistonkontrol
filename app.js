@@ -46,6 +46,13 @@ function resetSequence(mode=scope()){
 }
 // Işıklı uyarı (kullanıcı, 16.12.2026): işitme engelli çalışanlar için alarmda tam ekran kırmızı yanıp sönme.
 // Dokununca ya da 10 sn sonra kapanır; yeni alarm gelirse yeniden başlar.
+// Işıklı kule lambası (kullanıcı, 16.12.2026): yalnız bilgisayar sürümünde; yerel sunucu isik.json ile COM portuna yazar.
+// Çevrim başlayınca söner, alarmda hemen kırmızı, alarmsız bitince yeşil; renk sonraki çevrime kadar kalır. Lamba yoksa sessizce geçilir.
+let lampNow="";
+function lamp(state){
+  if(!(location.hostname==="localhost"&&location.port==="8765")||lampNow===state)return;
+  lampNow=state;fetch("/isik/"+state).catch(()=>{});
+}
 let flashTimer=null;
 try{$('flash').checked=localStorage.getItem('pk-flash')!=='0'}catch{}
 $('flash').onchange=()=>{try{localStorage.setItem('pk-flash',$('flash').checked?'1':'0')}catch{}};
@@ -117,7 +124,7 @@ function render(){
   });
   const alarms=seq.events.filter(e=>e.kind==='alarm');
   stage.classList.toggle('alert',!!alarms.length);
-  if(alarms.length>alertCount){signal();flashAlarm(alarms[alarms.length-1].message);alertCount=alarms.length}
+  if(alarms.length>alertCount){signal();flashAlarm(alarms[alarms.length-1].message);if(source)lamp("kirmizi");alertCount=alarms.length}
   if(sim){
     status('alarm','Deneme alarmı · Sağa dönüş eksik','Örnek senaryoda kol yalnızca sola çevrildi. Bu bir kamera sonucu değildir.');
   }else if(alarms.length){
@@ -259,7 +266,8 @@ function finish(reason='Çevrim sonu',error=''){
     still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);
     still.hidden=false;feed.hidden=true;
   }else idle();
-  if(kind==="live")recStop(seq.flags.size?"alarm":"tamam");
+  // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
+  if(kind==="live"){recStop(seq.flags.size?"alarm":"tamam");lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Alarm · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
@@ -375,7 +383,7 @@ async function begin(file){
     if(silent)warn('Mikrofon açılamadı. Kamera analizi sürüyor.');
     if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
     feed.onresize=orient;orient();
-    if(!file)recStart();
+    if(!file){recStart();lamp("kapali")}
     stage.classList.add('active');$('tag').textContent=file?'Video analizi':rec?'Canlı · kayıt':'Canlı';
     if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
