@@ -35,7 +35,12 @@ while ($l.IsListening) {
         }
       }
     } elseif ($req.HttpMethod -eq 'PUT' -and $p -match '^kayit/([A-Za-z0-9_.-]{1,120})$') {
-      $fs = [IO.File]::Create((Join-Path $Kayit $matches[1]))
+      # Kullanici (16.12.2026): kayitlar sonuca gore ayri klasorlere: Tamam, Kontrol (uyari olan), Elle-Onay (sifreli elle onay).
+      $ad = $matches[1]
+      $alt = if ($ad -match '-elle(-piston\d+)?\.') { 'Elle-Onay' } elseif ($ad -match '-kontrol(-piston\d+)?\.') { 'Kontrol' } elseif ($ad -match '-tamam(-piston\d+)?\.') { 'Tamam' } else { '' }
+      $hedef = if ($alt) { Join-Path $Kayit $alt } else { $Kayit }
+      New-Item -ItemType Directory -Force -Path $hedef | Out-Null
+      $fs = [IO.File]::Create((Join-Path $hedef $ad))
       try { $req.InputStream.CopyTo($fs) } finally { $fs.Close() }
       $res.StatusCode = 201
     } else {

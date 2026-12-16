@@ -12,7 +12,11 @@ KURULUM
 KAYITLAR
 - Canlı kamera görüntüsü otomatik kaydedilir.
 - Çevrim bitince video, masaüstündeki "PistonKontrol-Kayitlar" klasörüne kaydedilir.
-- Dosya adı tarih, saat ve sonucu içerir (tamam / kontrol).
+- Kayıtlar sonuca göre ayrı klasörlere girer:
+    Tamam      : uyarısız ve elle onaysız biten çevrimler
+    Kontrol    : "Operasyonu kontrol et" uyarısı olan çevrimler
+    Elle-Onay  : şifreyle elle onaylanan adımı olan çevrimler
+- Dosya adı tarih, saat ve sonucu içerir.
 - Kayıtlar yalnızca bu bilgisayarda kalır, hiçbir yere gönderilmez.
 - Bir dakikalık kayıt yaklaşık 30 MB tutar.
 - Program arka planda da çalışır: başka bir program öne gelse de analiz ve kayıt sürer.
