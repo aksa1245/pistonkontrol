@@ -139,23 +139,63 @@ $('trial').onclick=()=>{
 };
 // Canlı kamera kaydı (kullanıcı, 16.12.2026): çevrim bitince video İndirilenler klasörüne kaydedilir;
 // sonra "Video seç" ile tekrar oynatılıp kurallar ayarlanabilir. Kayıt cihazdan dışarı gönderilmez.
-let rec=null;
+let rec=null,recDir=null,recTarget=null,recServer="";
+// Bilgisayar sürümünde yerel sunucu kayıt klasörünü bildirir; sitede bu adres yoktur.
+if(location.hostname==='localhost')fetch('/kayit-durum').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.klasor){recServer=j.klasor;$('recdirRow').hidden=$('recdirNote').hidden=true}}).catch(()=>{});
+// Kayıt klasörü (kullanıcı: İndirilenler yerine masaüstünde bir klasör). Tarayıcı kendiliğinden klasöre
+// yazamaz; kullanıcı Ayarlar'dan bir kez seçer, seçim IndexedDB'de saklanır (yalnız Chrome/Edge bilgisayar).
+function idb(op,val){
+  return new Promise(res=>{try{
+    const q=indexedDB.open('pk',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');
+    q.onsuccess=()=>{const tx=q.result.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv');
+      const r=op==='get'?s.get('recdir'):s.put(val,'recdir');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)};
+    q.onerror=()=>res(null);
+  }catch{res(null)}});
+}
+function recDirLabel(){$('recdir').textContent=recDir?recDir.name:'Klasör seç'}
+if(window.showDirectoryPicker){
+  $('recdirRow').hidden=$('recdirNote').hidden=false;
+  idb('get').then(h=>{if(h){recDir=h;recDirLabel()}});
+  $('recdir').onclick=async()=>{
+    try{recDir=await showDirectoryPicker({id:'pk-kayit',mode:'readwrite',startIn:'desktop'});await idb('put',recDir);recDirLabel()}catch{}
+  };
+}
+// Kamerayı başlat tıklamasında çağrılır: tarayıcı yeniden açıldıysa klasör izni bir kez tekrar sorulur.
+async function recDirReady(){
+  if(!recDir)return false;
+  try{
+    if(await recDir.queryPermission({mode:'readwrite'})==='granted')return true;
+    return await recDir.requestPermission({mode:'readwrite'})==='granted';
+  }catch{return false}
+}
 function recStart(){
   if(!window.MediaRecorder||!stream)return;
   try{
     const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(m=>MediaRecorder.isTypeSupported(m));
     const r=new MediaRecorder(new MediaStream(stream.getVideoTracks()),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
-    r.chunks=[];r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
+    r.chunks=[];r.dir=recTarget;r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
   }catch{rec=null}
 }
 function recStop(label){
   const r=rec;rec=null;if(!r)return;
   const d=new Date(),p=n=>String(n).padStart(2,"0");
   const name="PistonKontrol-kayit-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+"-"+p(d.getMinutes())+"-"+p(d.getSeconds())+"-"+label;
-  r.onstop=()=>{
+  const dir=r.dir;
+  r.onstop=async()=>{
     const type=r.mimeType||"video/webm",blob=new Blob(r.chunks,{type});r.chunks=[];
     if(!blob.size)return;
-    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name+(type.includes("mp4")?".mp4":".webm");
+    const file=name+(type.includes("mp4")?".mp4":".webm");
+    // Bilgisayar sürümü (flaş bellekle kurulan, kurulum/sunucu.ps1): kayıt sorusuz masaüstü klasörüne yazılır.
+    if(recServer){
+      try{const q=await fetch('/kayit/'+encodeURIComponent(file),{method:'PUT',body:blob});
+        if(q.ok){warn("Video kaydı masaüstündeki "+recServer+" klasörüne kaydedildi: "+file);return}}catch{}
+    }
+    if(dir){
+      try{const w=await (await dir.getFileHandle(file,{create:true})).createWritable();await w.write(blob);await w.close();
+        warn("Video kaydı "+dir.name+" klasörüne kaydedildi: "+file);return}
+      catch{}
+    }
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=file;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     warn("Video kaydı İndirilenler klasörüne kaydedildi: "+a.download);
   };
@@ -260,6 +300,8 @@ function grab(){
 async function begin(file){
   if(!online||source||preparing)return;
   enableAudio();warn();preparing=true;render();
+  // Klasör izni tıklama anında istenmeli (tarayıcı kuralı); kamera açılmadan önce sorulur.
+  recTarget=!file&&!recServer&&recDir&&await recDirReady()?recDir:null;
   let silent=false;
   try{
     feed.muted=true;feed.playsInline=true;feed.hidden=false;still.hidden=true;
@@ -316,6 +358,8 @@ $('save').onclick=()=>{
 applyZoom();idle();render();loadEngine();
 let swDone=false;
 function offlineSetup(){
+  // Bilgisayar sürümü (kurulum/sunucu.ps1, port 8765): dosyalar zaten bu bilgisayarda; önbelleğe gerek yok.
+  if(location.hostname==='localhost'&&location.port==='8765'){$('offline').textContent='Bilgisayar sürümü · internet gerekmez.';return}
   if(swDone||!('serviceWorker' in navigator))return;swDone=true;
   navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
     $('offline').textContent='Çevrimdışı kullanım hazır.';

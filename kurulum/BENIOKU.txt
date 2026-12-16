@@ -1,0 +1,21 @@
+PİSTONKONTROL - BİLGİSAYAR SÜRÜMÜ
+
+KURULUM
+1. Bu klasörün tamamını flaş bellekten bilgisayara kopyalayın (örnek: Masaüstü).
+2. İnternet gerekmez. Ek program kurmaya gerek yoktur.
+
+ÇALIŞTIRMA
+1. "PistonKontrol.bat" dosyasına çift tıklayın. Program kendi penceresinde açılır.
+2. İlk açılışta kamera izni sorulur: "İzin ver" deyin.
+3. "Kamerayı başlat" ile çevrimi başlatın, bitince "Çevrimi bitir"e basın.
+
+KAYITLAR
+- Canlı kamera görüntüsü otomatik kaydedilir.
+- Çevrim bitince video, masaüstündeki "PistonKontrol-Kayitlar" klasörüne kaydedilir.
+- Dosya adı tarih, saat ve sonucu içerir (tamam / alarm).
+- Kayıtlar yalnızca bu bilgisayarda kalır, hiçbir yere gönderilmez.
+- Bir dakikalık kayıt yaklaşık 30 MB tutar.
+
+SORUN OLURSA
+- Yanlış kamera açılırsa: pencerenin üstündeki kamera simgesinden doğru kamerayı seçip sayfayı yenileyin (F5).
+- Program açılmazsa: "PistonKontrol.bat" dosyasına tekrar çift tıklayın.

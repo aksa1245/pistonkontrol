@@ -1,0 +1,12 @@
+# Flaş bellek paketi: <hedef>\program (uygulama dosyaları) + sunucu.ps1 + PistonKontrol.bat + BENIOKU.txt
+# Kullanım: powershell -ExecutionPolicy Bypass -File kurulum\paket-hazirla.ps1 -Hedef "C:\...\USB-PistonKontrol"
+param([Parameter(Mandatory)][string]$Hedef)
+$Kaynak = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$prog = Join-Path $Hedef 'program'
+New-Item -ItemType Directory -Force $prog | Out-Null
+$dosyalar = 'index.html','app.js','engine.js','rings.js','fixture.js','seat.js','context.js','sequence.js','opencv.js','style.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','OPENCV-LICENSE.txt'
+foreach ($d in $dosyalar) { Copy-Item -Force (Join-Path $Kaynak $d) $prog }
+Copy-Item -Force (Join-Path $PSScriptRoot 'sunucu.ps1') $Hedef
+Copy-Item -Force (Join-Path $PSScriptRoot 'PistonKontrol.bat') $Hedef
+Copy-Item -Force (Join-Path $PSScriptRoot 'BENIOKU.txt') $Hedef
+Write-Host "Paket hazır: $Hedef"
