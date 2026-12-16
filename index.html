@@ -95,6 +95,8 @@
 <label id="facingRow">Telefon kamerası<select id="facing"><option value="environment">Arka kamera</option><option value="user">Ön kamera</option></select></label>
 <label>Sesli uyarı<input id="sound" type="checkbox" checked></label>
 <label id="spkRow" hidden>Hoparlör<select id="spksel"><option value="">Varsayılan</option></select></label>
+<label>Elle onay şifresi<button type="button" id="pinChange" class="pick">Şifreyi değiştir</button></label>
+<p>Kamera bir adımı göremezse sıradaki adımın yanındaki onay düğmesiyle, şifre girilerek adım onaylanır. Kayıtta "Elle onaylandı" olarak kalır.</p>
 <label>Işıklı uyarı (ekran)<input id="flash" type="checkbox" checked></label>
 <p>Uyarıda ekran kırmızı yanıp söner; işitme engelli çalışanlar için. Uyarı, ekrandaki herhangi bir yere dokunulunca ya da 10 saniye sonra durur.</p>
 <label>Bulanık kamera (webcam)<input id="soft" type="checkbox"></label>
@@ -104,6 +106,17 @@
 <label id="recdirRow" hidden>Kayıt klasörü<button type="button" id="recdir" class="pick">Klasör seç</button></label>
 <p id="recdirNote" hidden>Canlı kamera videoları çevrim sonunda bu klasöre kaydedilir. Klasör seçilmezse İndirilenler klasörüne iner. Kayıt bu bilgisayarda kalır.</p>
 <button data-close class="primary">Tamam</button>
+</dialog>
+<dialog id="pinD">
+<div class="row"><h2 id="pinTitle">Elle onay</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
+<p id="pinText"></p>
+<form id="pinForm" method="dialog">
+<label id="pinOldRow">Şifre<input id="pinOld" type="password" inputmode="numeric" autocomplete="off"></label>
+<label id="pinNewRow">Yeni şifre<input id="pinNew" type="password" inputmode="numeric" autocomplete="off"></label>
+<label id="pinNew2Row">Yeni şifre (tekrar)<input id="pinNew2" type="password" inputmode="numeric" autocomplete="off"></label>
+<p id="pinErr" class="pinerr" hidden></p>
+<button class="primary" id="pinOk" type="submit">Onayla</button>
+</form>
 </dialog>
 <dialog id="guideD">
 <div class="row"><h2>Saha denemesi</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>

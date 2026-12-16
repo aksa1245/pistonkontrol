@@ -64,6 +64,21 @@
       if (!this.remaining().length) this.finished_at = t;
     }
 
+    // Şifreli elle onay (kullanıcı, 16.12.2026): kamera bir adımı göremezse yetkili kişi şifreyle onaylar,
+    // çevrim sonraki adımdan sürer. Kayıtta "Elle onaylandı" olarak kalır. Yalnız sıradaki adım (dönüşlerde iki yön).
+    manual(key, t) {
+      const pending = this.remaining();
+      const allowed = key === pending[0] || (directions.includes(pending[0]) && directions.includes(key) && pending.includes(key));
+      if (this.done || !allowed) return false;
+      this.found[key] = round(t);
+      this.changed = t;
+      if (key === "outer_green") this.teflon_last = null;
+      this.event(t, "manual", key, "Elle onaylandı (şifreli) · " + label[key]);
+      for (const k of this.steps) this.samples[k].length = 0;
+      if (!this.remaining().length) this.finished_at = t;
+      return true;
+    }
+
     observe(t, scores = {}, obscured = false) {
       if (this.done) return;
       if (!Number.isFinite(t) || t < 0 || (this.last !== null && t < this.last)) {

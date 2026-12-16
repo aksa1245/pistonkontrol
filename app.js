@@ -107,6 +107,48 @@ function signal(){
   };
   if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Uyarı sesi engellendi. Telefonun ses ayarını kontrol edin.'));
 }
+// Şifreli elle onay (kullanıcı, 16.12.2026): kamera bir adımı algılayamazsa çevrim tıkanmasın diye sıradaki adımın
+// yanında "Onayla" düğmesi çıkar; şifre girilince adım onaylanır ve kayıtta "Elle onaylandı" olarak kalır.
+// Şifre ilk kullanımda yetkili tarafından belirlenir; yalnız özeti (SHA-256) bu cihazda saklanır, depoda şifre yoktur.
+const DIRS=['cw','ccw'];
+function canManual(k,todo){
+  return !!source&&!seq.done&&!(k in seq.found)&&(k===todo[0]||(DIRS.includes(todo[0])&&DIRS.includes(k)));
+}
+async function pinHash(pin){
+  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pistonkontrol:'+pin));
+  return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+let pinMode='',pinKey='';
+function askPin(mode,key=''){
+  const has=!!saved('pk-pin');pinMode=has?mode:(mode==='confirm'?'create-confirm':'create');pinKey=key;
+  const confirmMode=mode==='confirm';
+  $('pinTitle').textContent=confirmMode?'Elle onay · '+LABEL[key]:'Elle onay şifresi';
+  $('pinText').textContent=!has?'Henüz şifre yok. Yetkili kişi en az 4 haneli bir şifre belirlesin.'+(confirmMode?' Sonra adım onaylanır.':'')
+    :confirmMode?'Kamera bu adımı göremediyse yetkili şifresiyle onaylayın. Kayıtta "Elle onaylandı" olarak kalır.':'Önce mevcut şifreyi, sonra yeni şifreyi girin.';
+  $('pinOldRow').hidden=!has;$('pinNewRow').hidden=$('pinNew2Row').hidden=has&&confirmMode;
+  for(const id of ['pinOld','pinNew','pinNew2'])$(id).value='';
+  $('pinErr').hidden=true;$('pinOk').textContent=confirmMode?'Onayla':'Kaydet';
+  $('pinD').showModal();setTimeout(()=>(has?$('pinOld'):$('pinNew')).focus(),50);
+}
+function pinError(m){$('pinErr').textContent=m;$('pinErr').hidden=false}
+$('pinForm').onsubmit=async e=>{
+  e.preventDefault();
+  const has=!!saved('pk-pin');
+  if(has&&await pinHash($('pinOld').value)!==saved('pk-pin')){pinError('Şifre yanlış.');$('pinOld').value='';return}
+  if(pinMode!=='confirm'){
+    const n=$('pinNew').value;
+    if(n.length<4){pinError('Şifre en az 4 karakter olmalı.');return}
+    if(n!==$('pinNew2').value){pinError('Yeni şifreler aynı değil.');return}
+    try{localStorage.setItem('pk-pin',await pinHash(n))}catch{pinError('Şifre kaydedilemedi.');return}
+  }
+  $('pinD').close();
+  if(pinMode==='confirm'||pinMode==='create-confirm'){
+    if(source&&seq.manual(pinKey,frameTime))render();else warn('Adım onaylanamadı: çevrim bitmiş ya da adım sırası değişmiş.');
+  }else warn('Elle onay şifresi kaydedildi.');
+};
+// Liste saniyede birkaç kez yeniden çizildiği için düğmeye basış pointerdown ile yakalanır.
+$('steps').addEventListener('pointerdown',e=>{const b=e.target.closest('.manual');if(b){e.preventDefault();askPin('confirm',b.dataset.key)}});
+$('pinChange').onclick=()=>askPin('change');
 function render(){
   const todo=seq.remaining(),found=Object.keys(seq.found).length;
   // Sarı hedef çerçevesi kaldırıldı (kullanıcı isteği, 16.12.2026).
@@ -120,6 +162,7 @@ function render(){
     const row=text('div','','step '+cl),mark=text('i',i+1);
     if(hit||missing)mark.innerHTML=icon(hit?'done':'close');
     row.append(mark,text('span',LABEL[k]),text('small',hit?stamp(seq.found[k]):missing?'Görülmedi':cl==='current'?'Sırada':'—'));
+    if(canManual(k,todo)){const b=text('button','✓ Onayla','manual');b.type='button';b.dataset.key=k;b.title='Kamera göremediyse şifreyle onayla';row.append(b)}
     $('steps').append(row);$('progress').append(text('i','',cl));
   });
   const alarms=seq.events.filter(e=>e.kind==='alarm');
@@ -267,7 +310,7 @@ function finish(reason='Çevrim sonu',error=''){
     still.hidden=false;feed.hidden=true;
   }else idle();
   // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
-  if(kind==="live"){recStop(seq.flags.size?"kontrol":"tamam");lamp(seq.flags.size?"kirmizi":"yesil")}
+  if(kind==="live"){recStop(seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam");lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Operasyonu kontrol et · Çevrim bitti':'Çevrim bitti';
   $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();

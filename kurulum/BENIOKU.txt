@@ -25,6 +25,12 @@ UYARILAR
   lamba alındığında bu dosya lambaya göre doldurulacak. Boşken lamba kullanılmaz.
 - Kamera ve hoparlör, Ayarlar'dan seçilir (ilk kamera izninden sonra listede görünür).
 
+ELLE ONAY (ŞİFRELİ)
+- Kamera bir adımı göremezse sıradaki adımın yanındaki "✓ Onayla" düğmesine basın.
+- İlk kullanımda yetkili kişi bir şifre belirler (en az 4 karakter). Sonra her elle onayda şifre sorulur.
+- Elle onaylanan adım kayıtta "Elle onaylandı" olarak görünür.
+- Şifre değiştirmek için: Ayarlar > Elle onay şifresi > Şifreyi değiştir.
+
 SORUN OLURSA
 - Yanlış kamera açılırsa: pencerenin üstündeki kamera simgesinden doğru kamerayı seçip sayfayı yenileyin (F5).
 - Program açılmazsa: "PistonKontrol.bat" dosyasına tekrar çift tıklayın.
