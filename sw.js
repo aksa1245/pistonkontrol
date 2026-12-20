@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-20.3';
+const VERSION = '2026-12-20.4';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 
@@ -23,7 +23,9 @@ const CORE = [
   'seat.js',
   'rings.js',
   'sequence.js',
-  'context.js'
+  'context.js',
+  'yuz.js',
+  'yuz-modeli.onnx'
 ];
 
 // Olmasa da uygulama çalışır: gelmezse kurulum yine sürer.

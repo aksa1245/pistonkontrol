@@ -235,10 +235,35 @@ function box(b){
   ['left','top','width','height'].forEach((k,i)=>$('box').style[k]=Math.max(0,clipped[i])*100+'%');
 }
 // Yüz gizleme (kullanıcı, 16.12.2026): operatör yüzleri ekranda ve video kayıtlarında görünmez.
-// Yüz bulma tarayıcının kendi özelliğiyle cihazda yapılır (bilgisayar sürümünde başlatıcı açar); görüntü dışarı gitmez.
+// Yüz bulma bu cihazda yapılır (aşağıdaki faceSetup); görüntü dışarı gitmez.
 // Bulunan yüz 1,5 sn boyunca kapalı tutulur; kayıtta mozaik, ekranda bulanık kutu olur. Analiz motoru ham kareyi kullanır.
+// Windows'taki Edge'de tarayıcının yüz bulma özelliği yok ("Face Detection not implemented", gerçek web kamerasıyla
+// görüldü, 20.12.2026). Bilgisayar sürümünde ve özelliği olmayan tarayıcıda yüzler programın kendi yüz bulucusuyla
+// (yuz.js: OpenCV + YuNet modeli, bu cihazda) bulunur. Telefonda tarayıcının özelliği varsa o kullanılır.
 let faceDet=null;
-function faceSetup(){if(faceDet||!('FaceDetector' in window))return;try{faceDet=new FaceDetector({fastMode:true,maxDetectedFaces:6})}catch{faceDet=null}}
+function ownFaceDetector(){
+  const w=new Worker('yuz.js');let ready=false,failed=null,seq=0;const wait=new Map();
+  const fail=m=>{failed=m;wait.forEach(p=>p.no(Error(m)));wait.clear()};
+  w.onmessage=({data:d})=>{
+    if(d.kind==='ready'){ready=true;return}
+    if(d.kind==='failed'){fail(d.detail);return}
+    const p=wait.get(d.id);if(!p)return;wait.delete(d.id);
+    d.kind==='faces'?p.ok(d.list.map(([x,y,width,height])=>({boundingBox:{x,y,width,height}}))):p.no(Error(d.detail));
+  };
+  w.onerror=e=>fail(e.message||'yuz.js');
+  return{own:true,
+    detect(cv){
+      if(failed)return Promise.reject(Error(failed));
+      if(!ready)return Promise.resolve([]); // model yüklenirken (yarım saniye kadar) boş geçer
+      const id=++seq,img=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);
+      return new Promise((ok,no)=>{wait.set(id,{ok,no});w.postMessage({id,img})});
+    }};
+}
+function faceSetup(){
+  if(faceDet)return;
+  if(!DESKTOP&&'FaceDetector' in window){try{faceDet=new FaceDetector({fastMode:true,maxDetectedFaces:6});return}catch{}}
+  try{faceDet=ownFaceDetector()}catch{faceDet=null}
+}
 let faces=[],faceAt=-9,faceBusy=false,faceWarned=false;
 function findFaces(){
   if(!faceDet||faceBusy)return;
@@ -247,7 +272,7 @@ function findFaces(){
     // Yüzün çevresi de (saç, kulak) kapansın: kutu %60 büyütülür.
     faces=list.map(f=>{const b=f.boundingBox,m=.3;return[(b.x-b.width*m)/W,(b.y-b.height*m)/H,b.width*(1+2*m)/W,b.height*(1+2*m)/H]});
     if(faces.length)faceAt=performance.now();
-  }).catch(()=>{if(source&&!faceWarned){faceWarned=true;warn('Yüz gizleme hata verdi; kayıtta yüzler görünebilir.');seq.event(frameTime,'note','face','Yüz gizleme hata verdi')}}).finally(()=>{faceBusy=false});
+  }).catch(e=>{if(!faceDet.own&&e?.name==='NotSupportedError'){faceDet=ownFaceDetector();return}if(source&&!faceWarned){faceWarned=true;warn('Yüz gizleme hata verdi; kayıtta yüzler görünebilir.');seq.event(frameTime,'note','face','Yüz gizleme hata verdi')}}).finally(()=>{faceBusy=false});
 }
 function liveFaces(){return performance.now()-faceAt<1500?faces:[]}
 function faceBoxes(){
@@ -647,7 +672,7 @@ $('save').onclick=()=>{
 };
 // Bilgisayar sürümünde telefon yazıları gizlenir, bilgisayar yazıları görünür (kullanıcı, 20.12.2026).
 if(DESKTOP){document.body.classList.add('pc');document.title='PistonKontrol • Bilgisayar'}
-applyZoom();idle();render();loadEngine();
+applyZoom();idle();render();loadEngine();faceSetup();
 let swDone=false;
 function offlineSetup(){
   // Bilgisayar sürümü (kurulum/sunucu.ps1, port 8765): dosyalar zaten bu bilgisayarda; önbelleğe gerek yok.
