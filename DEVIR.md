@@ -6,7 +6,7 @@ ne yaptığını sade Türkçeyle anlat.
 ## Nasıl çalışıyor
 
 - Telefonun kamerası piston montajını izler; adım eksik ya da sıra yanlışsa alarm verir.
-- Tarayıcıda çalışan bir web uygulaması. Sunucu yok; görüntü telefonun içinde işlenir, hiçbir yere gitmez.
+- Tarayıcıda çalışan bir web uygulaması. Uzak sunucu yok; görüntü cihazın içinde işlenir, hiçbir yere gitmez. Bilgisayar sürümünde (kurulum/) yalnız aynı bilgisayarda çalışan küçük bir yardımcı (sunucu.ps1, localhost:8765) dosyaları sunar ve kayıtları masaüstüne yazar.
 - Canlı adres: https://pistonkontrol.vercel.app
 
 ## Yayın: hiçbir şeyle uğraşma
@@ -92,3 +92,20 @@ ne yaptığını sade Türkçeyle anlat.
 - Kayıt klasörleri (2026-12-16.28, kullanıcı): bilgisayar sürümünde sunucu.ps1 kaydı dosya adındaki sonuca göre PistonKontrol-Kayitlar altında Tamam / Kontrol / Elle-Onay klasörüne yazar (uyarı varsa Kontrol öncelikli). Sahte PUT ile denendi.
 - Olay kaydı dosyası (2026-12-16.29, kullanıcı): bilgisayar sürümünde her video kaydının yanına aynı adla .csv (Video saniyesi; Kamera saniyesi; Tür; Olay; son satır Sonuç) PUT ile yazılır, aynı sonuç klasörüne düşer. Boş son çevrimde yazılmaz. 8765'te sahte kamerayla denendi.
 - Veri kaybı önlemleri (2026-12-16.30, kullanıcı: her görüntü kayda girsin): adımı olmayan son çevrim artık silinmez ("bos-pistonN", ana klasör; lamba ve uyarı yok); kayıt 10 dakikada bir "parca" olarak yazılıp yeniden başlar (bellek dolmasın); kayıt sürerken pencere kapatılırsa beforeunload onayı. 8765'te denendi (bos-piston2 video+csv yazıldı, kapatma onayı çıktı); 10 dk bölme süresi beklenerek denenmedi.
+
+## 20.12.2026 — kurulum denemesi ve 5 ajanlı inceleme
+
+- Kurulum bu bilgisayarda sahte kamerayla denendi: sorunsuz, istekler yalnız localhost. Tam rapor: masaüstü PistonKontrol\INCELEME-RAPORU-2026-12-20.md (3 hakem: doğruluk 5,5 · kurulum 6 · algılama 4 /10).
+- ÖNEMLİ BULGU: "Video seç" modu videoyu 0,65 hızda oynatır; şimdiye kadarki bütün 8/8 sonuçlar ağır çekimdeydi. Aynı video (16.17.24) canlı sahte kamerada bir denemede 1/8, bir denemede 8/8 verdi: hangi karelerin yakalandığına bağlı. İç O-ring "iki el, 1 sn'de 3 kare" kuralı kırılgan. Ayarlar artık 1x hızda / sahte kamerayla da sınanmalı (sahte kamera: video blob URL ile oynatılıp captureStream; sunucudan akışla oynatılırsa tek iş parçacıklı sunucu takılır).
+- Bekleyen algılama işleri (web kamerası kayıtlarıyla): teflon kanıtı odaktan bağımsız ve tek karede onay (masadaki bitmiş piston 2./3. pistonda yanlış onay verebilir); kahverengi çizgi tüm karede; kare sayısıyla kurallar (saniyeye çevrilmeli); çalışma bölgesi + 1-2-3 yuva; pozlama/beyaz denge.
+- Yapılan düzeltmeler (2026-12-20.1):
+  - seat.js: cs.get(i) Mat'i siliniyor (her karede bellek sızıntısı vardı).
+  - engine.js: kare işleme hatası 'frameerror' olarak bildirilir, motor durmaz. app.js: kare atlanır (olay kaydına not), üst üste 10 hatada motor kapatılıp en çok 3 kez kendiliğinden yeniden yüklenir.
+  - sequence.js manual(): elle onaylanan dönüş last_turn'ü ayarlar (önceden hemen "takipten çıktı" alarmı).
+  - app.js: stats()/pushResult() tek yerde; piston no ve gerçek Hz sonuçlarda (cycleT0). Kayıt adı tek yerde: recLabel(outcome()) → her zaman "-pistonN". Video, piston bittiği karede biterse pendingEnd kontrol edilir.
+  - Kayıt 2 sn'de bir POST /ekle/<geçici ad> ile _yaziliyor klasörüne eklenir; bitince POST /bitir/<geçici>/<son ad> sonuç klasörüne taşır. Pencere kapanırken /bitir hemen (keepalive) gönderilir; geç gelen parça taşınmış dosyaya eklenir. Sunucu açılışta _yaziliyor'da kalanları "-yarim" adıyla kayıt klasörüne koyar (oynatılabildiği denendi). Parça CSV'sinde yalnız o parçanın olayları. Yüz gizlemeli kaydın tuval izi kayıt bitince kapatılır.
+  - sunucu.ps1: başka bilgisayardan gelen istek 403 (IsLocal); yazma isteklerinde Origin yalnız localhost:8765; lamba artık POST; PUT yalnız .webm/.mp4/.csv; aynı adın üzerine yazılmaz (-2); statik dosya kontrolü ayırıcıyla; disk koruması: boş yer 20 GB altına inince en eski video+csv silinir (silinen-kayitlar.txt), 2 GB altında yazma 507; /kayit-durum kök klasörü ve boş yeri bildirir; /kapat.
+  - baslat.ps1 (yeni) + PistonKontrol.bat: başka klasörden açılmış eski sunucuyu kapatır, sunucu hazır olana kadar bekler (20 sn), hata olursa Türkçe uyarı penceresi, disk 20 GB altındaysa uyarı, Edge/Chrome'u her yerde arar. Betikler UTF-8 BOM'lu olmalı (PowerShell 5.1).
+  - Elle onay şifresi: en az 6 hane, kolay şifreler reddedilir, PBKDF2 + rastgele tuz ("v2:tuz:özet"; eski SHA-256 biçimi okunur), 5 yanlışta 5 dk kilit (localStorage pk-pin-fail / pk-pin-lock), yanlış denemeler olay kaydına.
+  - Yüz gizleme çalışmazsa ekranda uyarı + olay kaydında not + CSV'de not.
+- Denendi: başlatıcı eski USB sunucusunu kapatıp yenisini açtı (3,6 sn); güvenlik (yabancı Origin 403, .bat 404, yol aşımı 403; başka bilgisayardan erişim ikinci PC olmadığı için denenmedi); canlı kayıt parçalı yazma, Tamam/Kontrol taşıma, CSV; sunucu zorla kapatılınca "yarim" kurtarma; pencere kapanırken kayıt <1 sn kayıpla taşındı; şifre kuralları ve kilit; elle dönüş; kare hatası ve motorun yeniden başlaması; disk temizliği (en eskiden başlayarak); video2 "Video seç" 8/8 aynı saniyeler (8,6/12,4/25,5/29,1/52,0/56,2/57,0/57,6).

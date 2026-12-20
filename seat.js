@@ -21,7 +21,9 @@
       const V = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return -1; const i = 4 * (y * W + x); return Math.max(px[i], px[i + 1], px[i + 2]); };
       for (let i = 0; i < cs.size(); i++) {
         if (hi.intAt(0, 4 * i + 3) >= 0) continue;
+        // cs.get yeni bir Mat döndürür; silinmezse her karede bellek sızar (inceleme 20.12.2026).
         const ct = cs.get(i);
+        try {
         if (ct.rows < 20) continue;
         const a = cv.contourArea(ct);
         if (a < W * H * .008) continue;
@@ -45,6 +47,7 @@
         const bot = [1.15, 1.35, 1.6].map(f => med(f, .3, 1));
         if (!bot.every(v => v >= 0 && v <= 80) || !(med(1.15, -1, -.3) >= 90)) continue;
         out.push({x: cx, y: cy, r: ri, d});
+        } finally { ct.delete(); }
       }
     } finally { m.delete(); k.delete(); cs.delete(); hi.delete(); }
     return out.sort((p, q) => q.d - p.d);

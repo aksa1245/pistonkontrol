@@ -2,30 +2,41 @@ PİSTONKONTROL - BİLGİSAYAR SÜRÜMÜ
 
 KURULUM
 1. Bu klasörün tamamını flaş bellekten bilgisayara kopyalayın (örnek: Masaüstü).
-2. İnternet gerekmez. Ek program kurmaya gerek yoktur.
+2. İnternet gerekmez. Ek program kurmaya gerek yoktur. Program hiçbir sunucuya, internete ya da
+   şirket ağına bağlanmaz; yalnız bu bilgisayarın içinde çalışır.
 
 ÇALIŞTIRMA
-1. "PistonKontrol.bat" dosyasına çift tıklayın. Program kendi penceresinde açılır.
+1. "PistonKontrol.bat" dosyasına çift tıklayın. Kısa bir siyah pencere açılır, birkaç saniye içinde
+   program kendi penceresinde açılır.
 2. İlk açılışta kamera izni sorulur: "İzin ver" deyin.
 3. "Kamerayı başlat" ile çevrimi başlatın, bitince "Çevrimi bitir"e basın.
 
 KAYITLAR
-- Canlı kamera görüntüsü otomatik kaydedilir.
-- Çevrim bitince video, masaüstündeki "PistonKontrol-Kayitlar" klasörüne kaydedilir.
+- Canlı kamera görüntüsü otomatik kaydedilir, masaüstündeki "PistonKontrol-Kayitlar" klasörüne.
+- Kayıt 2 saniyede bir diske yazılır: elektrik kesilse ya da program kapansa en çok birkaç saniye kaybolur.
+  Yarım kalan kayıt, program bir sonraki açılışta "yarim" adıyla kayıt klasörüne konur.
 - Kayıtlar sonuca göre ayrı klasörlere girer:
     Tamam      : uyarısız ve elle onaysız biten çevrimler
     Kontrol    : "Operasyonu kontrol et" uyarısı olan çevrimler
     Elle-Onay  : şifreyle elle onaylanan adımı olan çevrimler
 - Her videonun yanına aynı adla bir olay kaydı (.csv, Excel ile açılır) kendiliğinden kaydedilir:
   hangi adımın kaçıncı saniyede onaylandığı, uyarılar ve elle onaylar. "CSV indir"e basmaya gerek yoktur.
-- Dosya adı tarih, saat ve sonucu içerir.
+- Dosya adı tarih, saat, sonuç ve piston numarasını içerir (ör. ...-tamam-piston1.webm).
 - Kayıtlar yalnızca bu bilgisayarda kalır, hiçbir yere gönderilmez.
-- Bir dakikalık kayıt yaklaşık 30 MB tutar.
+- Bir dakikalık kayıt yaklaşık 30 MB tutar (8 saatte yaklaşık 14 GB).
 - "Kamerayı başlat"tan sonra her görüntü kaydedilir: adımı olmayan son çevrim de silinmez ("bos" adıyla
   ana klasöre), çok uzun çevrimler 10 dakikada bir "parca" adıyla ayrı dosyaya yazılır.
+- "_yaziliyor" klasörü, o anda yazılan kaydındır; silmeyin.
 - Pencereyi kapatmadan önce "Çevrimi bitir"e basın; basmadan kapatırsanız program onay sorar.
 - Program arka planda da çalışır: başka bir program öne gelse de analiz ve kayıt sürer.
 - Bilgisayar ekran koruyucuya geçmesin veya kilitlenmesin; kamera durabilir.
+
+DİSK KORUMASI
+- Diskte en az 20 GB boş yer bırakılır. Boş yer 20 GB'ın altına inerse EN ESKİ kayıtlar (video ve csv)
+  kendiliğinden silinir ve ekranda yazılır. Silinenlerin listesi kayıt klasöründeki
+  "silinen-kayitlar.txt" dosyasındadır.
+- Saklamak istediğiniz kayıtları zaman zaman başka bir yere (ör. harici disk) taşıyın.
+- Program açılırken diskte 20 GB'tan az yer varsa bir uyarı penceresi çıkar.
 
 UYARILAR
 - "Operasyonu kontrol et" uyarısında hoparlörden zil sesi çalar ve ekran kırmızı yanıp söner (Ayarlar'dan açılıp kapatılabilir).
@@ -36,9 +47,12 @@ UYARILAR
 
 ELLE ONAY (ŞİFRELİ)
 - Kamera bir adımı göremezse sıradaki adımın yanındaki "✓ Onayla" düğmesine basın.
-- İlk kullanımda yetkili kişi bir şifre belirler (en az 4 karakter). Sonra her elle onayda şifre sorulur.
+- İlk kullanımda yetkili kişi bir şifre belirler: en az 6 hane. 111111, 123456 gibi kolay şifreler kabul edilmez.
+  Sonra her elle onayda şifre sorulur.
+- Şifre 5 kez yanlış girilirse elle onay 5 dakika kilitlenir. Yanlış denemeler olay kaydına yazılır.
 - Elle onaylanan adım kayıtta "Elle onaylandı" olarak görünür.
-- Şifre değiştirmek için: Ayarlar > Elle onay şifresi > Şifreyi değiştir.
+- Şifre değiştirmek için: Ayarlar > Elle onay şifresi > Şifreyi değiştir (eski şifre sorulur).
+- Not: Bu şifre kimin onayladığını işaretlemek içindir; bilgisayara tam erişimi olan biri aşabilir.
 
 BİRDEN FAZLA PİSTON
 - Bir piston 8/8 tamamlanınca program 2 saniye sonra kendiliğinden yeni çevrime geçer
@@ -48,9 +62,18 @@ BİRDEN FAZLA PİSTON
 
 YÜZ GİZLEME
 - Kamera bir insan yüzü görürse yüz ekranda bulanık, video kayıtlarında mozaikli olur.
-- Bu özellik yalnızca "PistonKontrol.bat" ile açılan pencerede çalışır.
+- Bu özellik yalnızca "PistonKontrol.bat" ile Edge (ya da Chrome) penceresinde açılınca çalışır.
+- Çalışmıyorsa ekranda "Yüz gizleme bu pencerede çalışmıyor" uyarısı çıkar ve olay kaydına not düşülür.
 - İlk kullanımda kameraya yüzünüzü gösterip bulanıklaştığını kontrol edin.
 
-SORUN OLURSA
-- Yanlış kamera açılırsa: pencerenin üstündeki kamera simgesinden doğru kamerayı seçip sayfayı yenileyin (F5).
-- Program açılmazsa: "PistonKontrol.bat" dosyasına tekrar çift tıklayın.
+SORUN GİDERME
+- Yanlış kamera açılırsa: Ayarlar'dan doğru kamerayı seçip sayfayı yenileyin (F5).
+- "Program başlatılamadı" penceresi çıkarsa: pencerede yazan sebebi okuyun. Genelde bilgisayarı yeniden
+  başlatmak yeter.
+- Siyah pencerede "PistonKontrol baslatilamadi" yazıyorsa: bilgisayarın güvenlik ayarları ya da virüs
+  programı PowerShell betiklerini engelliyordur. Bilgi işlem biriminden bu klasördeki "baslat.ps1" ve
+  "sunucu.ps1" dosyalarına izin vermesini isteyin. Bu dosyalar yalnız bu bilgisayarda, 8765 numaralı
+  bağlantı noktasında küçük bir yardımcı açar; başka bilgisayarlardan gelen istekleri reddeder.
+- Analiz motoru durursa program onu kendiliğinden yeniden başlatır; "Kamerayı başlat"a tekrar basın.
+- Programı yeni bir sürümle değiştirdiyseniz eski klasörü silebilirsiniz; başlatıcı eski sürümü
+  kendisi kapatır.

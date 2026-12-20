@@ -73,6 +73,8 @@
       this.found[key] = round(t);
       this.changed = t;
       if (key === "outer_green") this.teflon_last = null;
+      // Elle onaylanan dönüş de son dönüş sayılır; yoksa hemen "takipten çıktı" alarmı geliyordu (inceleme 20.12.2026).
+      if (directions.includes(key)) this.last_turn = t;
       this.event(t, "manual", key, "Elle onaylandı (şifreli) · " + label[key]);
       for (const k of this.steps) this.samples[k].length = 0;
       if (!this.remaining().length) this.finished_at = t;

@@ -51,7 +51,7 @@ function resetSequence(mode=scope()){
 let lampNow="";
 function lamp(state){
   if(!(location.hostname==="localhost"&&location.port==="8765")||lampNow===state)return;
-  lampNow=state;fetch("/isik/"+state).catch(()=>{});
+  lampNow=state;fetch("/isik/"+state,{method:"POST"}).catch(()=>{});
 }
 let flashTimer=null;
 try{$('flash').checked=localStorage.getItem('pk-flash')!=='0'}catch{}
@@ -114,16 +114,32 @@ const DIRS=['cw','ccw'];
 function canManual(k,todo){
   return !!source&&!seq.done&&!(k in seq.found)&&(k===todo[0]||(DIRS.includes(todo[0])&&DIRS.includes(k)));
 }
+const hex=a=>[...new Uint8Array(a)].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function pinHash(pin){
-  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pistonkontrol:'+pin));
-  return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  // Eski biçim (16.12.2026, tuzsuz SHA-256): yalnız daha önce kaydedilmiş şifreyi doğrulamak için.
+  return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pistonkontrol:'+pin)));
 }
+// Şifre koruması (kullanıcı, 20.12.2026): en az 6 hane; her şifreye rastgele tuz ve yavaş özet (PBKDF2),
+// 5 yanlış denemede 5 dakika kilit (sayfa yenilense de sürer). Yanlış denemeler olay kaydına yazılır.
+async function pinDerive(pin,salt){
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:150000,hash:'SHA-256'},key,256));
+}
+async function pinMake(pin){const salt=hex(crypto.getRandomValues(new Uint8Array(16)));return 'v2:'+salt+':'+await pinDerive(pin,salt)}
+async function pinCheck(pin){
+  const s=saved('pk-pin');
+  if(s.startsWith('v2:')){const [,salt,h]=s.split(':');return await pinDerive(pin,salt)===h}
+  return await pinHash(pin)===s;
+}
+const PIN_TRIES=5,PIN_LOCK_MS=5*60*1000;
+function pinLockLeft(){return Math.max(0,(Number(saved('pk-pin-lock'))||0)-Date.now())}
+function pinWeak(n){return /^(\d)\1+$/.test(n)||'01234567890'.includes(n)||'09876543210'.includes(n)}
 let pinMode='',pinKey='';
 function askPin(mode,key=''){
   const has=!!saved('pk-pin');pinMode=has?mode:(mode==='confirm'?'create-confirm':'create');pinKey=key;
   const confirmMode=mode==='confirm';
   $('pinTitle').textContent=confirmMode?'Elle onay · '+LABEL[key]:'Elle onay şifresi';
-  $('pinText').textContent=!has?'Henüz şifre yok. Yetkili kişi en az 4 haneli bir şifre belirlesin.'+(confirmMode?' Sonra adım onaylanır.':'')
+  $('pinText').textContent=!has?'Henüz şifre yok. Yetkili kişi en az 6 haneli bir şifre belirlesin.'+(confirmMode?' Sonra adım onaylanır.':'')
     :confirmMode?'Kamera bu adımı göremediyse yetkili şifresiyle onaylayın. Kayıtta "Elle onaylandı" olarak kalır.':'Önce mevcut şifreyi, sonra yeni şifreyi girin.';
   $('pinOldRow').hidden=!has;$('pinNewRow').hidden=$('pinNew2Row').hidden=has&&confirmMode;
   for(const id of ['pinOld','pinNew','pinNew2'])$(id).value='';
@@ -133,13 +149,24 @@ function askPin(mode,key=''){
 function pinError(m){$('pinErr').textContent=m;$('pinErr').hidden=false}
 $('pinForm').onsubmit=async e=>{
   e.preventDefault();
-  const has=!!saved('pk-pin');
-  if(has&&await pinHash($('pinOld').value)!==saved('pk-pin')){pinError('Şifre yanlış.');$('pinOld').value='';return}
+  const has=!!saved('pk-pin'),left=pinLockLeft();
+  if(left){pinError('Çok fazla yanlış deneme. '+Math.ceil(left/60000)+' dakika sonra tekrar deneyin.');return}
+  if(has&&!await pinCheck($('pinOld').value)){
+    const fails=(Number(saved('pk-pin-fail'))||0)+1;$('pinOld').value='';
+    if(source)seq.event(frameTime,'note','pin','Elle onay · yanlış şifre ('+fails+'. deneme)');
+    try{
+      if(fails>=PIN_TRIES){localStorage.setItem('pk-pin-lock',String(Date.now()+PIN_LOCK_MS));localStorage.setItem('pk-pin-fail','0');pinError('Şifre '+PIN_TRIES+' kez yanlış girildi. Elle onay 5 dakika kilitlendi.');if(source)seq.event(frameTime,'note','pin','Elle onay 5 dakika kilitlendi');render();return}
+      localStorage.setItem('pk-pin-fail',String(fails));
+    }catch{}
+    pinError('Şifre yanlış. Kalan deneme: '+(PIN_TRIES-fails)+'.');render();return;
+  }
+  try{localStorage.setItem('pk-pin-fail','0')}catch{}
   if(pinMode!=='confirm'){
     const n=$('pinNew').value;
-    if(n.length<4){pinError('Şifre en az 4 karakter olmalı.');return}
+    if(n.length<6){pinError('Şifre en az 6 haneli olmalı.');return}
+    if(pinWeak(n)){pinError('Bu şifre tahmin edilmesi çok kolay (ör. 111111, 123456). Başka bir şifre seçin.');return}
     if(n!==$('pinNew2').value){pinError('Yeni şifreler aynı değil.');return}
-    try{localStorage.setItem('pk-pin',await pinHash(n))}catch{pinError('Şifre kaydedilemedi.');return}
+    try{localStorage.setItem('pk-pin',await pinMake(n))}catch{pinError('Şifre kaydedilemedi.');return}
   }
   $('pinD').close();
   if(pinMode==='confirm'||pinMode==='create-confirm'){
@@ -210,7 +237,7 @@ function box(b){
 // Bulunan yüz 1,5 sn boyunca kapalı tutulur; kayıtta mozaik, ekranda bulanık kutu olur. Analiz motoru ham kareyi kullanır.
 let faceDet=null;
 function faceSetup(){if(faceDet||!('FaceDetector' in window))return;try{faceDet=new FaceDetector({fastMode:true,maxDetectedFaces:6})}catch{faceDet=null}}
-let faces=[],faceAt=-9,faceBusy=false;
+let faces=[],faceAt=-9,faceBusy=false,faceWarned=false;
 function findFaces(){
   if(!faceDet||faceBusy)return;
   faceBusy=true;const W=canvas.width,H=canvas.height;
@@ -218,7 +245,7 @@ function findFaces(){
     // Yüzün çevresi de (saç, kulak) kapansın: kutu %60 büyütülür.
     faces=list.map(f=>{const b=f.boundingBox,m=.3;return[(b.x-b.width*m)/W,(b.y-b.height*m)/H,b.width*(1+2*m)/W,b.height*(1+2*m)/H]});
     if(faces.length)faceAt=performance.now();
-  }).catch(()=>{}).finally(()=>{faceBusy=false});
+  }).catch(()=>{if(source&&!faceWarned){faceWarned=true;warn('Yüz gizleme hata verdi; kayıtta yüzler görünebilir.');seq.event(frameTime,'note','face','Yüz gizleme hata verdi')}}).finally(()=>{faceBusy=false});
 }
 function liveFaces(){return performance.now()-faceAt<1500?faces:[]}
 function faceBoxes(){
@@ -290,6 +317,22 @@ async function recDirReady(){
     return await recDir.requestPermission({mode:'readwrite'})==='granted';
   }catch{return false}
 }
+let recSeq=0;
+function fileStamp(d=new Date()){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds())}
+// Kayıt parçası diske eklenir; olmazsa bir kez daha denenir. Sunucu disk boşluğunu korur (en az 20 GB):
+// eski kayıtları sildiyse ya da disk doluysa ekranda yazılır.
+async function recSend(r,blob){
+  for(let i=0;i<2;i++){
+    try{
+      const q=await fetch('/ekle/'+encodeURIComponent(r.tmp),{method:'POST',body:blob});
+      if(q.ok){const n=Number(q.headers.get('X-Silinen'))||0;if(n)warn('Disk dolmak üzere: en eski '+n+' kayıt silindi. Boş yer: '+(q.headers.get('X-Bos')||'?')+' GB.');return true}
+      if(q.status===507){if(!r.full){r.full=true;warn('Disk dolu: kayıt diske yazılamıyor. Bilgisayarda yer açın.')}return false}
+    }catch{}
+    await new Promise(s=>setTimeout(s,500));
+  }
+  if(!r.lost){r.lost=true;warn('Kaydın bir bölümü diske yazılamadı. Programı PistonKontrol.bat ile açtığınızı kontrol edin.')}
+  return false;
+}
 function recStart(){
   if(!window.MediaRecorder||!stream)return;
   try{
@@ -309,27 +352,48 @@ function recStart(){
       draw();track=rc.captureStream(25).getVideoTracks();
     }
     const r=new MediaRecorder(new MediaStream(track),mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});
-    r.chunks=[];r.t0=frameTime;r.dir=recTarget;r.ondataavailable=e=>{if(e.data.size)r.chunks.push(e.data)};r.start(1000);rec=r;
-    if(rc){const loop=setInterval(()=>{if(rec!==r){clearInterval(loop);return}draw()},40)}
-    // Uzun çevrimde bellek dolmasın: kayıt 10 dakikada bir "parca" olarak yazılır, çevrim sürer.
-    r.split=setTimeout(()=>{if(rec===r&&source==="live"){recStop("parca"+(pistonNo>1?"-piston"+pistonNo:""));recStart()}},6e5);
+    // Bilgisayar sürümünde kayıt 2 sn'de bir diske eklenir (inceleme 20.12.2026): elektrik kesilse ya da program
+    // çökse en çok birkaç saniye kaybolur. Yarım kalan dosyayı sunucu sonraki açılışta "yarim" adıyla kayıt klasörüne koyar.
+    r.ext=(mime||'').includes('mp4')?'.mp4':'.webm';r.live=!!recServer;r.q=Promise.resolve();
+    r.tmp='PistonKontrol-kayit-'+fileStamp()+'-'+(++recSeq)+r.ext;
+    r.chunks=[];r.t0=frameTime;r.dir=recTarget;r.noFace=!faceDet;
+    r.ondataavailable=e=>{if(!e.data.size)return;if(r.live){const b=e.data;r.q=r.q.then(()=>recSend(r,b))}else r.chunks.push(e.data)};
+    r.start(r.live?2000:1000);rec=r;
+    // Yüz gizlemeli kaydın kendi görüntü izi kayıt bitince kapatılır (uzun vardiyada birikmesin).
+    if(rc){r.own=track;const loop=setInterval(()=>{if(rec!==r){clearInterval(loop);return}draw()},40)}
+    // Uzun çevrimde dosya çok büyümesin: kayıt 10 dakikada bir "parca" olarak yazılır, çevrim sürer.
+    r.split=setTimeout(()=>{if(rec===r&&source==="live"){recStop(recLabel("parca"));recStart()}},6e5);
   }catch{rec=null}
 }
 function recStop(label,log=true){
   const r=rec;rec=null;if(!r)return;clearTimeout(r.split);
-  const d=new Date(),p=n=>String(n).padStart(2,"0");
-  const name="PistonKontrol-kayit-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"_"+p(d.getHours())+"-"+p(d.getMinutes())+"-"+p(d.getSeconds())+"-"+label;
+  const name="PistonKontrol-kayit-"+fileStamp()+"-"+label;
   // Olay kaydı (kullanıcı, 16.12.2026): bilgisayar sürümünde videonun yanına aynı adla .csv kendiliğinden yazılır
   // (adımların ve uyarıların saniyeleri, elle onaylar). "Video saniyesi" kaydın kendi süresidir.
   if(log&&recServer){
     const t0=r.t0||0,q=v=>'"'+String(v).replaceAll('"','""')+'"',sec=x=>x.toFixed(1).replace('.',',');
     const rows=[['Video saniyesi','Kamera saniyesi','Tür','Olay'].map(q).join(';')]
-      .concat(seq.events.map(e=>[sec(Math.max(0,e.t-t0)),sec(e.t),({step:'Adım',alarm:'Uyarı',manual:'Elle onay',cycle:'Çevrim',note:'Not',context:'Ortam',sound:'Ses'})[e.kind]||e.kind,e.message].map(q).join(';')))
+      .concat(r.noFace?[['','','Not','Yüz gizleme bu kayıtta çalışmadı; yüzler görünebilir.'].map(q).join(';')]:[])
+      // 10 dakikalık parçada yalnız o parçanın olayları yazılır (inceleme 20.12.2026: önceki olaylar tekrar ediyordu).
+      .concat(seq.events.filter(e=>e.t>=t0-.05).map(e=>[sec(Math.max(0,e.t-t0)),sec(e.t),({step:'Adım',alarm:'Uyarı',manual:'Elle onay',cycle:'Çevrim',note:'Not',context:'Ortam',sound:'Ses'})[e.kind]||e.kind,e.message].map(q).join(';')))
       .concat([[ '','','Sonuç',seq.flags.size?'Operasyonu kontrol et':'Tamam'].map(q).join(';')]);
-    fetch('/kayit/'+encodeURIComponent(name+'.csv'),{method:'PUT',body:new Blob(['\ufeff',rows.join('\r\n')],{type:'text/csv;charset=utf-8'})}).catch(()=>{});
+    fetch('/kayit/'+encodeURIComponent(name+'.csv'),{method:'PUT',keepalive:true,body:new Blob(['\ufeff',rows.join('\r\n')],{type:'text/csv;charset=utf-8'})}).catch(()=>{});
   }
+  // Pencere kapanıyorsa kaydın bitmesi beklenemez: dosya hemen son adına taşınır; geç gelen son parçayı
+  // sunucu taşınmış dosyanın sonuna ekler.
+  if(r.live&&unloading)fetch('/bitir/'+encodeURIComponent(r.tmp)+'/'+encodeURIComponent(name+r.ext),{method:'POST',keepalive:true}).catch(()=>{});
   const dir=r.dir;
   r.onstop=async()=>{
+    r.own?.forEach(k=>k.stop());
+    if(r.live){
+      // Parçalar zaten diskte; dosya adını alır ve sonuca göre Tamam/Kontrol/Elle-Onay klasörüne taşınır.
+      await r.q;const file=name+r.ext;
+      try{const q=await fetch('/bitir/'+encodeURIComponent(r.tmp)+'/'+encodeURIComponent(file),{method:'POST',keepalive:true});
+        if(q.ok){warn("Video kaydı masaüstündeki "+recServer+" klasörüne kaydedildi: "+file);return}
+        if(q.status===404)return;}catch{}
+      warn('Video kaydı yerine taşınamadı. Program yeniden açılınca kayıt klasörüne "yarim" adıyla konacak.');
+      return;
+    }
     const type=r.mimeType||"video/webm",blob=new Blob(r.chunks,{type});r.chunks=[];
     if(!blob.size)return;
     const file=name+(type.includes("mp4")?".mp4":".webm");
@@ -354,15 +418,28 @@ function recStop(label,log=true){
 // Lamba yeni pistonun ilk adımı onaylanınca söner.
 // Yeni çevrimin ilk 5 sn'si sayılmaz: bitmiş piston hâlâ aparatta/görüntüde (01.01.15: 2,7 sn sonra eski pistonun
 // iç O-ringi yeni pistonun adımı sanıldı); operatör bu sürede pistonu alıp yenisini eline alır.
-let pistonNo=1,doneAt=null,lampHold=false,restartAt=null;
+let pistonNo=1,doneAt=null,lampHold=false,restartAt=null,cycleT0=0;
+// Çevrimin kare hızı ve motor süresi. Piston değişince kare sayacı sıfırlanır, süre de o pistonun başından ölçülür
+// (inceleme 20.12.2026: 2. pistondan sonra Hz yanlış, otomatik kapanan pistonda 0 Hz yazılıyordu).
+function stats(){
+  const span=frameTime-cycleT0,sorted=[...msList].sort((a,b)=>a-b),pick=p=>sorted.length?Math.round(sorted[Math.floor(sorted.length*p)]):0;
+  return {hz:span>0?Math.round(frameCount/span*10)/10:0,ms:pick(.5),p90:pick(.9)};
+}
+function pushResult(kind){
+  const s=stats();
+  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,piston:pistonNo,events:seq.events,status:seq.status(),count:frameCount,...s,gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'× '+(hwZoom?'kamera':'dijital')});
+  if(results.length>20)results.shift();
+}
+// Kayıt dosyasının adı tek yerde belirlenir; sunucu bu adlara göre Tamam/Kontrol/Elle-Onay klasörüne koyar.
+function outcome(){return seq.flags.size?'kontrol':seq.events.some(e=>e.kind==='manual')?'elle':'tamam'}
+function recLabel(base){return base+'-piston'+pistonNo}
 function nextPiston(t){
   seq.close(t,'Piston '+pistonNo+' tamam');
-  results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind:source,piston:pistonNo,events:seq.events,status:seq.status(),count:frameCount,hz:0,ms:0,p90:0,gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'×'});
-  if(results.length>20)results.shift();
+  pushResult(source);
   const flagged=seq.flags.size>0;
-  if(source==='live'){recStop((flagged?'kontrol':seq.events.some(e=>e.kind==='manual')?'elle':'tamam')+'-piston'+pistonNo);recStart()}
+  if(source==='live'){recStop(recLabel(outcome()));recStart()}
   lamp(flagged?'kirmizi':'yesil');lampHold=true;
-  pistonNo++;doneAt=null;restartAt=t;
+  pistonNo++;doneAt=null;restartAt=t;cycleT0=t;
   resetSequence();
   seq.event(t,'cycle','next','Piston '+pistonNo+' · yeni çevrim kendiliğinden başladı');
   worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun});
@@ -386,33 +463,46 @@ function finish(reason='Çevrim sonu',error=''){
   // Son pistondan sonra kendiliğinden açılan, hiç adımı olmayan çevrim eksik sayılmaz; kaydı atılır (lamba son pistonun renginde kalır).
   const empty=pistonNo>1&&!seq.flags.size&&seq.remaining().length===seq.steps.length;
   if(empty)seq.event(frameTime,'cycle','end','Çevrim bitti · '+(pistonNo-1)+' piston tamamlandı');else seq.close(frameTime,reason);
-  const hz=frameTime>0?Math.round(frameCount/frameTime*10)/10:0,sorted=[...msList].sort((a,b)=>a-b),pick=p=>sorted.length?Math.round(sorted[Math.floor(sorted.length*p)]):0;
-  if(!empty)results.push({date:new Date().toLocaleString('tr-TR'),mode:seq.mode,kind,events:seq.events,status:seq.status(),count:frameCount,hz,ms:pick(.5),p90:pick(.9),gapMax:Math.round(gapMax),gapLong,soft:softRun,zoom:mag.toFixed(1).replace('.',',')+'× '+(hwZoom?'kamera':'dijital')});
-  if(results.length>20)results.shift();
+  const {hz,ms}=stats();
+  if(!empty)pushResult(kind);
   if(frameCount){
     still.width=canvas.width;still.height=canvas.height;still.getContext('2d').drawImage(canvas,0,0);mosaic(still.getContext('2d'),0,0,still.width,still.height);
     still.hidden=false;feed.hidden=true;
   }else idle();
   // Kullanıcı: çevrim alarmsız bitince yeşil, alarmda kırmızı; renk bir sonraki çevrime kadar kalır.
   // Kullanıcı (16.12.2026): her görüntü kayda girsin; adımı olmayan son çevrim de silinmez, "bos" adıyla ana klasöre yazılır.
-  if(kind==="live"){recStop(empty?"bos-piston"+pistonNo:(seq.flags.size?"kontrol":seq.events.some(e=>e.kind==="manual")?"elle":"tamam")+(pistonNo>1?"-piston"+pistonNo:""));if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
+  if(kind==="live"){recStop(recLabel(empty?"bos":outcome()));if(!empty)lamp(seq.flags.size?"kirmizi":"yesil")}
   stage.classList.remove('active');release();worker?.postMessage({kind:'stop'});
   $('tag').textContent=seq.flags.size?'Operasyonu kontrol et · Çevrim bitti':'Çevrim bitti';
-  $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+pick(.5)+' ms';$('timer').textContent=time(frameTime);fit();render();
+  $('quality').textContent=frameCount+' kare · '+hz.toFixed(1).replace('.',',')+' Hz · '+ms+' ms';$('timer').textContent=time(frameTime);fit();render();
 }
 $('finish').onclick=()=>finish();
+// Motor durursa (inceleme 20.12.2026) kendiliğinden yeniden yüklenir; sayfayı yenilemek gerekmez.
+// Art arda 3 başarısız denemeden sonra durur ve kullanıcıya bildirir.
+let engineRetry=0,frameErr=0;
 function failEngine(){
   if(source)finish('İşlem kesildi','Analiz motoru durdu.');
   worker?.terminate();worker=null;online=false;render();
-  $('quality').textContent='Motor başlatılamadı';warn('Analiz yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yeniden açın.');
+  if(engineRetry<3){engineRetry++;$('quality').textContent='Analiz yeniden başlatılıyor…';setTimeout(loadEngine,1500);return}
+  $('quality').textContent='Motor başlatılamadı';
+  warn(DESKTOP?'Analiz motoru başlatılamadı. Programı kapatıp PistonKontrol.bat ile yeniden açın.':'Analiz yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yeniden açın.');
 }
 function loadEngine(){
   try{
     worker=new Worker('engine.js');worker.onerror=failEngine;
     worker.onmessage=({data:d})=>{
       if(d.kind==='error'){console.error(d.detail);failEngine();return}
-      if(d.kind==='ready'){online=true;if(!sim)$('quality').textContent='Analiz hazır';render();offlineSetup();return}
+      if(d.kind==='ready'){online=true;engineRetry=0;if(!sim)$('quality').textContent='Analiz hazır';render();offlineSetup();return}
       if(!source||d.id!==run)return;
+      if(d.kind==='frameerror'){
+        // Bozuk kare atlanır; çevrim sürer. Üst üste 10 hata motorun bozulduğunu gösterir.
+        console.error(d.detail);processing=false;lastSeen=performance.now();
+        if(++frameErr>=10){failEngine();return}
+        if(frameErr===1)seq.event(d.t,'note','engine','Bir kare işlenemedi, atlandı');
+        if(pendingEnd){finish('Video sonu');return}
+        schedule();return;
+      }
+      frameErr=0;
       processing=false;frameCount++;frameTime=d.t;lastSeen=performance.now();
       if(d.ms>=0){msList.push(d.ms);if(msList.length>600)msList.shift()}
       if(prevT!==null){const gap=(d.t-prevT)*1000;gapMax=Math.max(gapMax,gap);if(gap>280)gapLong++}prevT=d.t;
@@ -423,7 +513,7 @@ function loadEngine(){
       if(seq.remaining().length&&elapsed>2.3&&hz<3){slowSince??=d.t;if(d.t-slowSince>=1.5)seq.alert(d.t,'slow','Kare hızı düşük. Adımlar kaçabilir. Diğer uygulamaları kapatıp tekrar deneyin.')}else slowSince=null;
       if(restartAt===null||d.t-restartAt>=5)seq.observe(d.t,d.scores,d.blocked||d.frozen);
       if(lampHold&&seq.remaining().length<seq.steps.length){lamp('kapali');lampHold=false}
-      if(seq.mode==='full'&&!seq.remaining().length){doneAt??=d.t;if(d.t-doneAt>=2){nextPiston(d.t);box(null);schedule();return}}
+      if(seq.mode==='full'&&!seq.remaining().length){doneAt??=d.t;if(d.t-doneAt>=2){nextPiston(d.t);box(null);if(pendingEnd){finish('Video sonu');return}schedule();return}}
       const rp=seq.remaining().some(k=>MODES.rings.includes(k));if(ringPhase&&!rp){ticks=[d.t];slowSince=null}ringPhase=rp;
       box(d.box);$('timer').textContent=time(d.t);faceBoxes();
       const quality=elapsed<.55?'Analiz ediliyor':hz.toFixed(1).replace('.',',')+' Hz';
@@ -513,10 +603,15 @@ async function begin(file){
     resetSequence();source=file?'file':'live';run++;const id=run;
     started=lastSeen=performance.now();nextTime=0;
     if(silent)warn('Mikrofon açılamadı. Kamera analizi sürüyor.');
+    // Yüz gizleme çalışmıyorsa sessiz geçilmez (inceleme 20.12.2026): ekranda uyarı, olay kaydında not.
+    if(!file&&!faceDet){
+      const m='Yüz gizleme bu pencerede çalışmıyor; kayıtta yüzler görünebilir.'+(DESKTOP?' Programı PistonKontrol.bat ile açın.':'');
+      warn(m);seq.event(0,'note','face',m);
+    }
     if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
     feed.onresize=orient;orient();
     if(!file){recStart();lamp("kapali")}
-    pistonNo=1;doneAt=null;lampHold=false;restartAt=null;stage.classList.add('active');pistonTag();
+    pistonNo=1;doneAt=null;lampHold=false;restartAt=null;cycleT0=0;frameErr=0;faceWarned=false;stage.classList.add('active');pistonTag();
     if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
     feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};
@@ -539,10 +634,11 @@ const DESKTOP=location.hostname==='localhost'&&location.port==='8765';
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&source&&!DESKTOP)finish('İzleme durdu','Ekran arka plana geçti. Çevrimi tekrar başlatın.')});
 // Kayıt sürerken pencere kapatılmak istenirse tarayıcı onay sorar (son video kaybolmasın).
 window.addEventListener('beforeunload',e=>{if(source==='live'&&rec){e.preventDefault();e.returnValue=''}});
-window.addEventListener('pagehide',()=>{if(source)finish('Sayfa kapandı');else release()});
+let unloading=false;
+window.addEventListener('pagehide',()=>{unloading=true;if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
-  const csv=[['Çevrim','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
-  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
+  const csv=[['Çevrim','Piston','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.piston||1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
   const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);

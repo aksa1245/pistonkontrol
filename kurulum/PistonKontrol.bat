@@ -1,19 +1,15 @@
 @echo off
 rem PistonKontrol'u bu bilgisayarda kendi penceresinde acar. Cift tiklayin.
+rem Asil isi baslat.ps1 yapar: sunucuyu acar, hazir olmasini bekler, Edge penceresini acar.
 cd /d "%~dp0"
-start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0sunucu.ps1"
-timeout /t 2 /nobreak >nul
-set "URL=http://localhost:8765/"
-rem Ayri tarayici profili: acik olan diger pencerelerden etkilenmez, kamera izni burada saklanir.
-set "PROFIL=%LOCALAPPDATA%\PistonKontrol\tarayici"
-rem Arka planda yavaslatma kapali: baska program one gelse de analiz ve kayit surer.
-set "AYAR=--app=%URL% --user-data-dir="%PROFIL%" --no-first-run --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --enable-experimental-web-platform-features"
-if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
-  start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" %AYAR%
-) else if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" (
-  start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" %AYAR%
-) else if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
-  start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" %AYAR%
-) else (
-  start "" %URL%
-)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0baslat.ps1"
+set "KOD=%errorlevel%"
+rem 2 = baslat.ps1 sorunu kendi uyari penceresinde gosterdi. Baska hata kodu: betik hic calisamadi.
+if "%KOD%"=="0" exit /b 0
+if "%KOD%"=="2" exit /b 2
+echo.
+echo PistonKontrol baslatilamadi (hata kodu %KOD%).
+echo Bilgisayarin guvenlik ayarlari ya da virus programi PowerShell betigini engelliyor olabilir.
+echo BENIOKU.txt dosyasindaki "SORUN GIDERME" bolumune bakin.
+echo.
+pause

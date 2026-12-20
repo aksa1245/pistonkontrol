@@ -137,6 +137,11 @@ onmessage=({data:d})=>{
     const box=a.box||(tool?b.box:part?a.box:null);
     const scores={...lastContext,...a,...b};delete scores.box;
     postMessage({kind:'result',id,t,scores,box,blocked,frozen,ms:Math.round((performance.now()-t0)*10)/10});
-  } catch(e){failed(e)} finally{src?.delete();soft?.delete()}
+  } catch(e){
+    // Tek karedeki hata motoru durdurmaz (inceleme 20.12.2026): kare atlanır, program sürer.
+    // Üst üste çok hata olursa uygulama motoru yeniden başlatır.
+    if(d?.kind==='frame')postMessage({kind:'frameerror',id:d.id,t:d.t,detail:String(e?.message||e).slice(0,160)});
+    else failed(e);
+  } finally{src?.delete();soft?.delete()}
 };
 init();
