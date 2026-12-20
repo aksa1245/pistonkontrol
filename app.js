@@ -35,7 +35,9 @@ $('magOut').onclick=()=>setZoom(mag-.2);
 $('magIn').onclick=()=>setZoom(mag+.2);
 function warn(msg=''){note=msg;show()}
 function show(){const m=wide?'Telefonu dik tutun. Analiz dik görüntüye göre ayarlı.':note;$('err').hidden=!m;$('err').textContent=m}
-function orient(){wide=!!source&&feed.videoWidth>feed.videoHeight;show()}
+// "Telefonu dik tutun" yalnız telefonda. Bilgisayardaki web kamerası doğal olarak yatay çeker (kullanıcı, 20.12.2026);
+// orada bu uyarı sürekli çıkıp diğer uyarıları (ör. yüz gizleme) örtüyordu.
+function orient(){wide=!DESKTOP&&!!source&&feed.videoWidth>feed.videoHeight;show()}
 function status(kind,title,desc){
   const b=$('status');b.className=kind;b.replaceChildren(text('strong',title),text('span',desc));
 }
