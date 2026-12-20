@@ -1,17 +1,17 @@
 /* PistonKontrol service worker
- * - Yalnız bu sitenin kendi dosyalarını önbelleğe alır (aynı köken, GET).
- * - Kamera/mikrofon verisine dokunmaz; hiçbir şeyi sunucuya göndermez.
- * - Her yayında VERSION'ı artırın: eski önbellekler activate'te silinir.
- * - Kurulum başarısız olursa yeni önbellek silinir, eski SW (ya da hiç SW)
- *   çalışmaya devam eder; sayfa normal ağdan açılır.
+ * - YalnÄ±z bu sitenin kendi dosyalarÄ±nÄ± Ã¶nbelleÄŸe alÄ±r (aynÄ± kÃ¶ken, GET).
+ * - Kamera/mikrofon verisine dokunmaz; hiÃ§bir ÅŸeyi sunucuya gÃ¶ndermez.
+ * - Her yayÄ±nda VERSION'Ä± artÄ±rÄ±n: eski Ã¶nbellekler activate'te silinir.
+ * - Kurulum baÅŸarÄ±sÄ±z olursa yeni Ã¶nbellek silinir, eski SW (ya da hiÃ§ SW)
+ *   Ã§alÄ±ÅŸmaya devam eder; sayfa normal aÄŸdan aÃ§Ä±lÄ±r.
  */
 'use strict';
 
-const VERSION = '2026-12-20.5';
+const VERSION = '2026-12-20.6';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 
-// Çevrimdışı çalışma için şart olan dosyalar: biri bile gelmezse kurulum iptal.
+// Ã‡evrimdÄ±ÅŸÄ± Ã§alÄ±ÅŸma iÃ§in ÅŸart olan dosyalar: biri bile gelmezse kurulum iptal.
 const CORE = [
   './',
   'index.html',
@@ -28,7 +28,7 @@ const CORE = [
   'yuz-modeli.onnx'
 ];
 
-// Olmasa da uygulama çalışır: gelmezse kurulum yine sürer.
+// Olmasa da uygulama Ã§alÄ±ÅŸÄ±r: gelmezse kurulum yine sÃ¼rer.
 const OPTIONAL = [
   'manifest.webmanifest',
   'icon-192.png',
@@ -57,7 +57,7 @@ self.addEventListener('install', (event) => {
       await Promise.all(CORE.map((p) => precache(cache, p)));
       await Promise.allSettled(OPTIONAL.map((p) => precache(cache, p)));
     } catch (err) {
-      // Yarım önbellek bırakma; eski sürüm (varsa) olduğu gibi kalır.
+      // YarÄ±m Ã¶nbellek bÄ±rakma; eski sÃ¼rÃ¼m (varsa) olduÄŸu gibi kalÄ±r.
       await caches.delete(CACHE);
       throw err;
     }
@@ -85,7 +85,7 @@ function isOwn(url) {
 }
 
 function cacheKey(url) {
-  // Sorgu dizgisini at: ?v=… ya da ?source=pwa aynı dosyadır.
+  // Sorgu dizgisini at: ?v=â€¦ ya da ?source=pwa aynÄ± dosyadÄ±r.
   const u = new URL(url.href);
   u.search = '';
   u.hash = '';
@@ -97,7 +97,7 @@ async function putSafe(key, res) {
   try {
     const cache = await caches.open(CACHE);
     await cache.put(key, res);
-  } catch (_) { /* kota dolu vb.: sessizce geç */ }
+  } catch (_) { /* kota dolu vb.: sessizce geÃ§ */ }
 }
 
 function fetchWithTimeout(request, ms) {
@@ -110,7 +110,7 @@ function fetchWithTimeout(request, ms) {
   });
 }
 
-// Sayfa: önce ağ (güncel sürüm), ağ yok/yavaşsa önbellekteki index.html.
+// Sayfa: Ã¶nce aÄŸ (gÃ¼ncel sÃ¼rÃ¼m), aÄŸ yok/yavaÅŸsa Ã¶nbellekteki index.html.
 async function handleNavigation(event) {
   try {
     const res = await fetchWithTimeout(event.request, NETWORK_TIMEOUT_MS);
@@ -123,13 +123,13 @@ async function handleNavigation(event) {
     return new Response(
       '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>PistonKontrol</title><body style="font-family:system-ui;background:#0c2434;color:#fff;padding:2rem">' +
-      '<h1>Bağlantı yok</h1><p>Uygulama henüz bu cihaza indirilmedi. İnternete bağlanıp sayfayı yenileyin.</p></body>',
+      '<h1>BaÄŸlantÄ± yok</h1><p>Uygulama henÃ¼z bu cihaza indirilmedi. Ä°nternete baÄŸlanÄ±p sayfayÄ± yenileyin.</p></body>',
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
     );
   }
 }
 
-// opencv.js (~11 MB): önce önbellek; yoksa ağdan al ve sakla.
+// opencv.js (~11 MB): Ã¶nce Ã¶nbellek; yoksa aÄŸdan al ve sakla.
 async function handleCacheFirst(event, key) {
   const cached = await caches.match(key, { cacheName: CACHE });
   if (cached) return cached;
@@ -138,7 +138,7 @@ async function handleCacheFirst(event, key) {
   return res;
 }
 
-// Diğer kendi dosyalarımız: önce ağ, olmazsa önbellek.
+// DiÄŸer kendi dosyalarÄ±mÄ±z: Ã¶nce aÄŸ, olmazsa Ã¶nbellek.
 async function handleNetworkFirst(event, key) {
   try {
     const res = await fetchWithTimeout(event.request, NETWORK_TIMEOUT_MS);
@@ -153,10 +153,10 @@ async function handleNetworkFirst(event, key) {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;            // POST vb. hiç ellenmez
-  if (req.headers.has('range')) return;        // parça istekleri tarayıcıya kalsın
+  if (req.method !== 'GET') return;            // POST vb. hiÃ§ ellenmez
+  if (req.headers.has('range')) return;        // parÃ§a istekleri tarayÄ±cÄ±ya kalsÄ±n
   const url = new URL(req.url);
-  if (!isOwn(url)) return;                     // başka kökenler: dokunma, saklama
+  if (!isOwn(url)) return;                     // baÅŸka kÃ¶kenler: dokunma, saklama
 
   if (req.mode === 'navigate') {
     event.respondWith(handleNavigation(event));
@@ -164,7 +164,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   const key = cacheKey(url);
-  if (url.pathname.endsWith('/sw.js')) return;  // SW kendini önbelleğe almaz
+  if (url.pathname.endsWith('/sw.js')) return;  // SW kendini Ã¶nbelleÄŸe almaz
   if (url.pathname.endsWith('/opencv.js')) {
     event.respondWith(handleCacheFirst(event, key));
     return;

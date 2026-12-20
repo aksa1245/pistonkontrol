@@ -109,3 +109,10 @@ ne yaptığını sade Türkçeyle anlat.
   - Elle onay şifresi: en az 6 hane, kolay şifreler reddedilir, PBKDF2 + rastgele tuz ("v2:tuz:özet"; eski SHA-256 biçimi okunur), 5 yanlışta 5 dk kilit (localStorage pk-pin-fail / pk-pin-lock), yanlış denemeler olay kaydına.
   - Yüz gizleme çalışmazsa ekranda uyarı + olay kaydında not + CSV'de not.
 - Denendi: başlatıcı eski USB sunucusunu kapatıp yenisini açtı (3,6 sn); güvenlik (yabancı Origin 403, .bat 404, yol aşımı 403; başka bilgisayardan erişim ikinci PC olmadığı için denenmedi); canlı kayıt parçalı yazma, Tamam/Kontrol taşıma, CSV; sunucu zorla kapatılınca "yarim" kurtarma; pencere kapanırken kayıt <1 sn kayıpla taşındı; şifre kuralları ve kilit; elle dönüş; kare hatası ve motorun yeniden başlaması; disk temizliği (en eskiden başlayarak); video2 "Video seç" 8/8 aynı saniyeler (8,6/12,4/25,5/29,1/52,0/56,2/57,0/57,6).
+
+## 20.12.2026 (akşam) — gerçek web kamerası denemesi
+- Bilgisayar sürümünde telefon yazıları gizlendi ("Telefonu dik tutun" yatay web kamerasında sürekli çıkıyordu); başlık, rehber, ayarlar ve uyarılar bilgisayara göre (body.pc).
+- Yüz gizleme: Windows Edge'de FaceDetector yok ("Face Detection not implemented"). Programın kendi yüz bulucusu: yuz.js (ayrı işçi, OpenCV FaceDetectorYN + yuz-modeli.onnx = YuNet 2023mar, MIT, YUZ-MODELI-LICENSE.txt). Gerçek kamerada 20/20 ve 98/98 kare yüz buldu, boş odada yanlış yüz yok.
+- Hızlı harekette yüz açılıyordu (kullanıcı): yüz 320 piksele küçültülmüş karede her analiz karesinde aranır (~58 ms), kutu son iki bulgu arasındaki kayma kadar büyür. Kullanıcı yeni kayıtta yüzün kapalı kaldığını onayladı.
+- Dış teflon en az 0,5 sn (1 sn içinde ≥3 kare, ilk–son ≥0,5 sn). İç teflona uygulanmadı: video2/3'te gerçek iç teflon 0,2 sn ya da tek kare görünüyor, kural onu hiç onaylatmadı. Karşılaştırma: dört videonun kare skorları kaydedilip eski/yeni Sequence ile yeniden oynatıldı; dış teflon onayları aynı, sıra uyarıları ≤0,4 sn geç.
+- Bu PC'deki test kamerası 640x480 30 fps; arkadaki pencere görüntüyü beyazlatıyor.

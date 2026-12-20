@@ -10,6 +10,13 @@
   const context = ["kit", "supply", "holder"];
   // Dış kahverengi conta 1 saniye içinde en az 3 karede görülmeli. İç siyah O-ring pistona geldiği ilk karede onaylanır.
   const steady = new Set(["outer_black"]);
+  // Dış teflon (kullanıcı kararı "en az yarım saniye görünsün", 20.12.2026; inceleme: tek karelik turkuaz parıltı
+  // teflon onayı veriyordu): son 1 sn içinde en az 3 karede ve ilk ile son görülme arasında en az 0,5 sn görülmeli.
+  // İç teflona uygulanmadı: telefon videolarında iç teflon yalnız 0,2 sn (video2 12,3–12,5) ya da tek karede
+  // (video3 11,7 ve 14,1) görünüyor; kural iç teflonu hiç onaylatmadı. Web kamerası kayıtlarıyla yeniden bakılacak.
+  // Dört videoda dış teflon sonuçları eskisiyle aynı kaldı; sıra uyarıları en çok 0,4 sn gecikti.
+  const teflon = new Set(["outer_green"]);
+  const TEFLON_SPAN = .5;
   const modes = Object.freeze({full: Object.freeze([...rings, ...tools]), rings, fixture: tools});
   const label = Object.freeze({
     inner_black: "İç siyah O-ring", inner_green: "İç turkuaz teflon",
@@ -106,7 +113,7 @@
       const hot = new Set();
       for (const [key, q] of Object.entries(this.samples)) {
         const turn = directions.includes(key);
-        while (q.length && t - q[0] > (turn ? .82 : steady.has(key) ? 1 : .61)) q.shift();
+        while (q.length && t - q[0] > (turn ? .82 : steady.has(key) || teflon.has(key) ? 1 : .61)) q.shift();
         if (obscured || !(scores[key] >= .65)) continue;
         // Yalnızca iki elden gelen kanıt, önceki adımdan en az 3 saniye sonra sayılır:
         // önceki parça takılırken eller hâlâ pistondadır, yeni parçayı almak zaman ister.
@@ -115,7 +122,8 @@
         if (!q.length || t - q[q.length - 1] > .038) q.push(t);
         // Sıradaki adım tek net karede onaylanır; düşük kare hızında da adım kaçmaz.
         // Kahverengi O-ring renk çizgisiyle görüldüyse (hands_outer_black) 1 sn içinde 2 kare yeter.
-        if (q.length >= (steady.has(key) ? (scores["hands_" + key] ? 2 : 3) : 1)) hot.add(key);
+        if (teflon.has(key)) { if (q.length >= 3 && q[q.length - 1] - q[0] >= TEFLON_SPAN) hot.add(key); }
+        else if (q.length >= (steady.has(key) ? (scores["hands_" + key] ? 2 : 3) : 1)) hot.add(key);
       }
 
       // Kit, avadanlık ve askı yalnızca yardımcı bilgi sağlar.
