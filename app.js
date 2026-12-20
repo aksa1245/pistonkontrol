@@ -107,7 +107,7 @@ function signal(){
       g.gain.exponentialRampToValueAtTime(.001,start+.55);o.connect(g).connect(ac.destination);o.start(start);o.stop(start+.56);
     });
   };
-  if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn('Uyarı sesi engellendi. Telefonun ses ayarını kontrol edin.'));
+  if(ac.state==='running')play();else ac.resume().then(play).catch(()=>warn(DESKTOP?'Uyarı sesi engellendi. Bilgisayarın ses düzeyini ve Ayarlar\'daki hoparlörü kontrol edin.':'Uyarı sesi engellendi. Telefonun ses ayarını kontrol edin.'));
 }
 // Şifreli elle onay (kullanıcı, 16.12.2026): kamera bir adımı algılayamazsa çevrim tıkanmasın diye sıradaki adımın
 // yanında "Onayla" düğmesi çıkar; şifre girilince adım onaylanır ve kayıtta "Elle onaylandı" olarak kalır.
@@ -576,7 +576,7 @@ async function begin(file){
     if(file){
       url=URL.createObjectURL(file);feed.src=url;feed.playbackRate=.65;
     }else{
-      if(!navigator.mediaDevices?.getUserMedia)throw Error('Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
+      if(!navigator.mediaDevices?.getUserMedia)throw Error(DESKTOP?'Kamera açılamadı. Programı PistonKontrol.bat ile açın.':'Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
       const video={facingMode:{ideal:$('facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
       // Ayarlarda seçilen kamera; takılı değilse otomatik seçime dönülür.
       const cam=$('camsel').value;
@@ -600,7 +600,7 @@ async function begin(file){
     await feed.play();
     if(file)feed.playbackRate=.65;
     applyZoom();
-    if(document.hidden)throw Error('Başlatırken ekranı açık tutun.');
+    if(document.hidden)throw Error(DESKTOP?'Başlatırken program penceresi açık olsun; simge durumuna küçültmeyin.':'Başlatırken ekranı açık tutun.');
     faceSetup();
     resetSequence();source=file?'file':'live';run++;const id=run;
     started=lastSeen=performance.now();nextTime=0;
@@ -610,7 +610,7 @@ async function begin(file){
       const m='Yüz gizleme bu pencerede çalışmıyor; kayıtta yüzler görünebilir.'+(DESKTOP?' Programı PistonKontrol.bat ile açın.':'');
       warn(m);seq.event(0,'note','face',m);
     }
-    if(!file&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
+    if(!file&&!DESKTOP&&stream.getVideoTracks()[0].getSettings().facingMode==='user'&&$('facing').value==='environment')warn('Arka kamera bulunamadı. Mevcut kamerayı kullanıyorum.');
     feed.onresize=orient;orient();
     if(!file){recStart();lamp("kapali")}
     pistonNo=1;doneAt=null;lampHold=false;restartAt=null;cycleT0=0;frameErr=0;faceWarned=false;stage.classList.add('active');pistonTag();
@@ -645,6 +645,8 @@ $('save').onclick=()=>{
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
+// Bilgisayar sürümünde telefon yazıları gizlenir, bilgisayar yazıları görünür (kullanıcı, 20.12.2026).
+if(DESKTOP){document.body.classList.add('pc');document.title='PistonKontrol • Bilgisayar'}
 applyZoom();idle();render();loadEngine();
 let swDone=false;
 function offlineSetup(){

@@ -92,15 +92,15 @@
 <dialog id="settingsD">
 <div class="row"><h2>İzleme ayarları</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
 <label id="camRow" hidden>Kamera<select id="camsel"><option value="">Otomatik</option></select></label>
-<label id="facingRow">Telefon kamerası<select id="facing"><option value="environment">Arka kamera</option><option value="user">Ön kamera</option></select></label>
+<label id="facingRow" class="phone">Telefon kamerası<select id="facing"><option value="environment">Arka kamera</option><option value="user">Ön kamera</option></select></label>
 <label>Sesli uyarı<input id="sound" type="checkbox" checked></label>
 <label id="spkRow" hidden>Hoparlör<select id="spksel"><option value="">Varsayılan</option></select></label>
 <label>Elle onay şifresi<button type="button" id="pinChange" class="pick">Şifreyi değiştir</button></label>
 <p>Kamera bir adımı göremezse sıradaki adımın yanındaki onay düğmesiyle, şifre girilerek adım onaylanır. Kayıtta "Elle onaylandı" olarak kalır.</p>
 <label>Işıklı uyarı (ekran)<input id="flash" type="checkbox" checked></label>
-<p>Uyarıda ekran kırmızı yanıp söner; işitme engelli çalışanlar için. Uyarı, ekrandaki herhangi bir yere dokunulunca ya da 10 saniye sonra durur.</p>
+<p>Uyarıda ekran kırmızı yanıp söner; işitme engelli çalışanlar için. Uyarı, ekrandaki herhangi bir yere tıklanınca (dokununca) ya da 10 saniye sonra durur.</p>
 <label>Bulanık kamera (webcam)<input id="soft" type="checkbox"></label>
-<p>Görüntü bulanıksa açın. Analizden önce görüntü netleştirilir. Net telefon kamerasında kapalı tutun.</p>
+<p>Görüntü bulanıksa açın. Analizden önce görüntü netleştirilir. Net kamerada kapalı tutun.</p>
 <label>Ortam sesini ölç<input id="mic" type="checkbox"></label>
 <p>Mikrofon isteğe bağlıdır. Ses düzeyi ve ani yükselişler izlenir. Konuşma kaydedilmez. Ses tek başına montaj kanıtı sayılmaz.</p>
 <label id="recdirRow" hidden>Kayıt klasörü<button type="button" id="recdir" class="pick">Klasör seç</button></label>
@@ -120,11 +120,15 @@
 </dialog>
 <dialog id="guideD">
 <div class="row"><h2>Saha denemesi</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
-<h3>1 · Telefonu sabitleyin</h3><p>Safari veya Chrome kullanın. Telefonu dik tutun. Arka kamerayı hafif eğik tutun. Piston çapı kadrajın kısa kenarının yaklaşık üçte biri olsun. Parlak yansımaları azaltın.</p>
+<div class="phone"><h3>1 · Telefonu sabitleyin</h3><p>Safari veya Chrome kullanın. Telefonu dik tutun. Arka kamerayı hafif eğik tutun. Piston çapı kadrajın kısa kenarının yaklaşık üçte biri olsun. Parlak yansımaları azaltın.</p>
 <h3>2 · Kontrolü başlatın</h3><p>Önce “Uyarıyı dene” ile sesi kontrol edin. Telefonun sesini sonuna kadar açın. Kontrol kapsamını seçip kamerayı başlatın. İç siyah ve dış kahverengi O-ringleri teflonla örtmeden önce en az bir saniye net gösterin. Aparat kolunun ucu iki yönde de görünmeli.</p>
 <h3>3 · Çevrimi bitirin</h3><p>Her piston için bir çevrim başlatın. Eksik, sırasız veya görünmeyen adımlar uyarı üretir. Uygulamayı ön planda tutun. Hız düşükse tekrar deneyin.</p>
-<h3>Telefona ekleme</h3><p>iPhone’da Safari’nin Paylaş menüsünden, Android’de Chrome menüsünden Ana Ekrana Ekle seçeneğini kullanın. İlk yüklemede çevrimdışı hazırlığın bitmesini bekleyin.</p>
-<h3>Sonuçların sınırı</h3><p>Bu pilot üç örneğe göre ayarlandı. Tam oturmayı, torku ve parça adedini ölçmez. Uyarıları fiziksel kontrolle değerlendirin. Kayıtlar sekme kapanınca silinir.</p>
+<h3>Telefona ekleme</h3><p>iPhone’da Safari’nin Paylaş menüsünden, Android’de Chrome menüsünden Ana Ekrana Ekle seçeneğini kullanın. İlk yüklemede çevrimdışı hazırlığın bitmesini bekleyin.</p></div>
+<div class="pc"><h3>1 · Kamerayı sabitleyin</h3><p>Web kamerasını tezgâhın üstüne sabit yerleştirin; pistonun takıldığı yer ve aparat kadrajda olsun. Piston çapı kadrajın kısa kenarının yaklaşık üçte biri olsun. Parlak yansımaları azaltın. Kamera ve hoparlör Ayarlar'dan seçilir.</p>
+<h3>2 · Kontrolü başlatın</h3><p>Önce “Uyarıyı dene” ile sesi kontrol edin. Kontrol kapsamını seçip kamerayı başlatın. İç siyah ve dış kahverengi O-ringleri teflonla örtmeden önce en az bir saniye net gösterin. Aparat kolunun ucu iki yönde de görünmeli.</p>
+<h3>3 · Çevrimi bitirin</h3><p>Bir piston 8/8 tamamlanınca program kendiliğinden sıradaki pistona geçer. Operasyon bitince “Çevrimi bitir”e basın. Eksik, sırasız veya görünmeyen adımlar uyarı üretir. Program arka planda da çalışır.</p>
+<h3>Kayıtlar</h3><p>Kamera görüntüsü ve olay kaydı (CSV) masaüstündeki PistonKontrol-Kayitlar klasörüne kendiliğinden kaydedilir. Kayıtlar bu bilgisayarda kalır.</p></div>
+<h3>Sonuçların sınırı</h3><p>Bu pilot üç örneğe göre ayarlandı. Tam oturmayı, torku ve parça adedini ölçmez. Uyarıları fiziksel kontrolle değerlendirin.<span class="phone"> Kayıtlar sekme kapanınca silinir.</span></p>
 <button data-close class="primary">Anladım</button>
 </dialog>
 <script src="sequence.js"></script><script src="app.js"></script>

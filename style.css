@@ -4,7 +4,7 @@ body{margin:0;background:#f1f5f7;color:var(--ink);font:15px/1.42 -apple-system,B
 button,select,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}button,select{-webkit-tap-highlight-color:transparent}
 button{border:1px solid var(--edge);border-radius:11px;background:white;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;min-height:44px;padding:0 13px;font-size:14px}
 button:active{transform:translateY(1px);opacity:.8}button:disabled{opacity:.49;pointer-events:none}button:focus-visible,select:focus-visible{outline:3px solid #40d7b2;outline-offset:2px}
-[hidden],#symbols{display:none!important}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden],#symbols,body.pc .phone,body:not(.pc) .pc{display:none!important}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .wrap{width:min(1120px,93%);margin:0 auto}.row,.bar,.brand,.title,.top,.bottom,.tools,.choice,.privacy,.extras{display:flex;align-items:center}.row,.bar,.title,.top,.bottom{justify-content:space-between}
 header{background:#fff;border-bottom:1px solid var(--edge);padding-top:env(safe-area-inset-top)}
 .bar{min-height:68px}.brand{font-size:21px;font-weight:720;letter-spacing:-.75px}.brand span{color:var(--green)}.brand img{border-radius:10px;margin-right:9px}
