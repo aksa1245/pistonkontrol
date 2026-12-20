@@ -265,12 +265,26 @@ function faceSetup(){
   try{faceDet=ownFaceDetector()}catch{faceDet=null}
 }
 let faces=[],faceAt=-9,faceBusy=false,faceWarned=false;
+// Hızlı harekette yüz kutudan kaçıyordu (kullanıcı, gerçek web kamerası, 20.12.2026): yüze saniyede 3 kez bakılıyordu,
+// kayıt saniyede 25 kare. Şimdi yüz küçültülmüş karede (en çok 320 piksel, ~4 kat hızlı) her analiz karesinde aranır
+// ve kutu, son iki bulgu arasındaki kayma kadar her yöne büyütülür; yüz hareket ederken de kapalı kalır.
+const faceCv=document.createElement('canvas');
 function findFaces(){
-  if(!faceDet||faceBusy)return;
-  faceBusy=true;const W=canvas.width,H=canvas.height;
-  faceDet.detect(canvas).then(list=>{
-    // Yüzün çevresi de (saç, kulak) kapansın: kutu %60 büyütülür.
-    faces=list.map(f=>{const b=f.boundingBox,m=.3;return[(b.x-b.width*m)/W,(b.y-b.height*m)/H,b.width*(1+2*m)/W,b.height*(1+2*m)/H]});
+  if(!faceDet||faceBusy||!canvas.width)return;
+  const k=Math.min(1,320/Math.max(canvas.width,canvas.height));
+  faceCv.width=Math.round(canvas.width*k);faceCv.height=Math.round(canvas.height*k);
+  faceCv.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0,faceCv.width,faceCv.height);
+  faceBusy=true;const W=faceCv.width,H=faceCv.height,old=liveFaces();
+  faceDet.detect(faceCv).then(list=>{
+    // Yüzün çevresi de (saç, kulak) kapansın: kutu %80 büyütülür.
+    faces=list.map(f=>{
+      const b=f.boundingBox,m=.4,box=[(b.x-b.width*m)/W,(b.y-b.height*m)/H,b.width*(1+2*m)/W,b.height*(1+2*m)/H];
+      const cx=box[0]+box[2]/2,cy=box[1]+box[3]/2;
+      const p=old.map(o=>[o,Math.hypot(o[0]+o[2]/2-cx,o[1]+o[3]/2-cy)]).sort((a,b)=>a[1]-b[1])[0];
+      if(!p||p[1]>box[2]*2)return box;
+      const dx=Math.abs(p[0][0]+p[0][2]/2-cx),dy=Math.abs(p[0][1]+p[0][3]/2-cy);
+      return[box[0]-dx,box[1]-dy,box[2]+2*dx,box[3]+2*dy];
+    });
     if(faces.length)faceAt=performance.now();
   }).catch(e=>{if(!faceDet.own&&e?.name==='NotSupportedError'){faceDet=ownFaceDetector();return}if(source&&!faceWarned){faceWarned=true;warn('Yüz gizleme hata verdi; kayıtta yüzler görünebilir.');seq.event(frameTime,'note','face','Yüz gizleme hata verdi')}}).finally(()=>{faceBusy=false});
 }
@@ -584,7 +598,7 @@ function grab(){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;fit()}
   try{
     c.drawImage(feed,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);measure(t);
-    if(frameCount%3===0)findFaces();
+    findFaces();
     const rgba=c.getImageData(0,0,w,h).data.buffer;
     processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,rings:seq.remaining().some(k=>MODES.rings.includes(k))},[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
