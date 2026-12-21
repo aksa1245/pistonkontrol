@@ -53,7 +53,7 @@ if ($d.bosGB -lt $d.minGB) {
 # Arka planda yavaşlatma kapalı: başka program öne gelse de analiz ve kayıt sürer.
 # Deneysel özellikler açık: yüz gizleme (FaceDetector) için gerekli.
 $Profil = Join-Path $env:LOCALAPPDATA 'PistonKontrol\tarayici'
-$Ayar = @("--app=$Url", "--user-data-dir=`"$Profil`"", '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-experimental-web-platform-features')
+$Ayar = @("--app=$Url", "--user-data-dir=`"$Profil`"", '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows')
 $adaylar = @(
   (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
   (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),

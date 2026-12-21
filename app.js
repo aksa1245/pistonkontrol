@@ -377,7 +377,8 @@ async function recSend(r,blob){
 function recStart(){
   if(!window.MediaRecorder||!stream)return;
   try{
-    const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"].find(m=>MediaRecorder.isTypeSupported(m));
+    // VP8: VP9 kodlaması zayıf bilgisayarda işlemciyi çok yorar (fabrika bilgisayarı, 21.12.2026).
+    const mime=["video/webm;codecs=vp8","video/webm;codecs=vp9","video/webm","video/mp4"].find(m=>MediaRecorder.isTypeSupported(m));
     // Yüz bulma varsa kayıt, yüzleri mozaiklenmiş kopyadan alınır (saniyede 25 kare, en çok 1280 piksel).
     let track=stream.getVideoTracks(),rc=null,draw=null;
     if(faceDet){
@@ -452,7 +453,8 @@ function recStop(label,log=true){
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     warn("Video kaydı İndirilenler klasörüne kaydedildi: "+a.download);
   };
-  try{r.stop()}catch{}
+  // Kamera koptuysa kaydedici kendiliğinden durmuş olabilir; o zaman bitirme işi elle çalıştırılır (dosya yarım kalmasın).
+  if(r.state==="inactive")r.onstop?.();else try{r.stop()}catch{r.onstop?.()}
 }
 // Sıradaki piston (kullanıcı, 16.12.2026): operatör bir operasyonda 3 piston yapar. Tam çevrimde 8/8 olunca 2 sn sonra
 // çevrim kendiliğinden kapanır (kayıt dosyası ve lamba rengi bu pistona göre), kamera kapanmadan yeni çevrim başlar.
@@ -585,10 +587,13 @@ function schedule(){
 }
 function grab(){
   if(!source||processing)return;
-  if(feed.readyState<2||feed.videoWidth<1){timer=setTimeout(grab,35);return}
+  // Kamera yeniden bağlanırken eski (donmuş) kare analiz edilmez; yoksa "görüntü dondu" uyarısı çıkıyordu.
+  if(camBack||feed.readyState<2||feed.videoWidth<1){timer=setTimeout(grab,camBack?100:35);return}
   const t=source==='file'?feed.currentTime:(performance.now()-started)/1000;
   if(t+.002<nextTime){schedule();return}
-  if(frameCount&&t-frameTime>1.4){
+  // Kamera yeniden bağlandıysa aradaki boşluk kesinti uyarısı sayılmaz (olay kaydında not olarak duruyor).
+  if(camResumed){camResumed=false}
+  else if(frameCount&&t-frameTime>1.4){
     seq.alert(t,'gap','Görüntü akışında kesinti algılandı.');render();
   }
   nextTime=Math.max(nextTime+.1,t+.075);
@@ -603,6 +608,57 @@ function grab(){
     processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,rings:seq.remaining().some(k=>MODES.rings.includes(k))},[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
 }
+async function openCamera(){
+  if(!navigator.mediaDevices?.getUserMedia)throw Error(DESKTOP?'Kamera açılamadı. Programı PistonKontrol.bat ile açın.':'Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
+  const video={facingMode:{ideal:$('facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
+  // Ayarlarda seçilen kamera; takılı değilse otomatik seçime dönülür.
+  const cam=$('camsel').value;let silent=false;
+  if(cam){delete video.facingMode;video.deviceId={exact:cam}}
+  const open=async v=>{
+    try{return await navigator.mediaDevices.getUserMedia({video:v,audio:$('mic').checked})}
+    catch(e){if(!$('mic').checked)throw e;silent=true;return await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+  };
+  try{return{stream:await open(video),silent}}
+  catch(e){
+    if(!cam||!['OverconstrainedError','NotFoundError','NotReadableError'].includes(e.name))throw e;
+    delete video.deviceId;const s=await open(video);warn('Seçilen kamera bulunamadı. Başka bir kamera açıldı; Ayarlar\'dan kontrol edin.');
+    return{stream:s,silent};
+  }
+}
+// Fabrika denemesi (21.12.2026): 40 çevrimin hepsi 2–12 sn içinde "Kamera bağlantısı kesildi" ile bitti; program
+// kendini toparlamadığı için hiçbir çevrim tamamlanamadı. Artık kamera koparsa çevrim bitirilmez: kamera 1,5 sn arayla
+// 8 kez yeniden açılmaya çalışılır, adım takibi kaldığı yerden sürer, kayıt yeni parçada devam eder; olay kaydına
+// kopma ve geri gelme zamanı yazılır. Kamera hiç gelmezse çevrim eskisi gibi "Kamera bağlantısı kesildi" ile biter.
+let camBack=null,camDrops=0;
+async function camLost(id,track){
+  if(source!=='live'||id!==run||camBack)return;
+  const now=()=>Math.max(frameTime,(performance.now()-started)/1000),t=now();camDrops++;
+  seq.event(t,'note','camera','Kamera bağlantısı koptu ('+camDrops+'. kez; '+(track?.label||'kamera')+'); yeniden bağlanılıyor');
+  warn('Kamera bağlantısı koptu, yeniden bağlanılıyor…');render();
+  // Kayıt burada kapatılmaz: kamera geri gelirse "parca" olarak kapanıp yenisi açılır, gelmezse çevrim sonucuyla kapanır.
+  camBack=(async()=>{
+    for(let i=0;i<8;i++){
+      lastSeen=performance.now();
+      await new Promise(r=>setTimeout(r,1500));
+      if(source!=='live'||id!==run)return false;
+      lastSeen=performance.now();
+      try{
+        const o=await openCamera();
+        if(source!=='live'||id!==run){o.stream.getTracks().forEach(k=>k.stop());return false}
+        stream?.getTracks().forEach(k=>{k.onended=null;k.stop()});
+        stream=o.stream;feed.srcObject=stream;await feed.play().catch(()=>{});
+        stream.getVideoTracks()[0].onended=e=>camLost(id,e.target);
+        if(rec)recStop(recLabel('parca'));recStart();lastSeen=performance.now();camResumed=true;
+        seq.event(now(),'note','camera','Kamera yeniden bağlandı ('+(i+1)+'. denemede); takip kaldığı yerden sürüyor');
+        warn();pistonTag();render();return true;
+      }catch(e){seq.event(now(),'note','camera','Kamera açılamadı: '+(e?.name||e))}
+    }
+    return false;
+  })();
+  const ok=await camBack;camBack=null;
+  if(!ok&&source==='live'&&id===run)finish('Akış sonu','Kamera bağlantısı kesildi.');
+}
+let camResumed=false;
 async function begin(file){
   if(!online||source||preparing)return;
   enableAudio();warn();preparing=true;render();
@@ -615,20 +671,7 @@ async function begin(file){
     if(file){
       url=URL.createObjectURL(file);feed.src=url;feed.playbackRate=.65;
     }else{
-      if(!navigator.mediaDevices?.getUserMedia)throw Error(DESKTOP?'Kamera açılamadı. Programı PistonKontrol.bat ile açın.':'Kamera için HTTPS bağlantısını Safari veya Chrome ile açın.');
-      const video={facingMode:{ideal:$('facing').value},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}};
-      // Ayarlarda seçilen kamera; takılı değilse otomatik seçime dönülür.
-      const cam=$('camsel').value;
-      if(cam){delete video.facingMode;video.deviceId={exact:cam}}
-      const open=async v=>{
-        try{return await navigator.mediaDevices.getUserMedia({video:v,audio:$('mic').checked})}
-        catch(e){if(!$('mic').checked)throw e;silent=true;return await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
-      };
-      try{stream=await open(video)}
-      catch(e){
-        if(!cam||!['OverconstrainedError','NotFoundError','NotReadableError'].includes(e.name))throw e;
-        delete video.deviceId;stream=await open(video);warn('Seçilen kamera bulunamadı. Başka bir kamera açıldı; Ayarlar\'dan kontrol edin.');
-      }
+      const o=await openCamera();stream=o.stream;silent=o.silent;
       listDevices();
       if(stream.getAudioTracks().length&&ac){
         meter=ac.createAnalyser();meter.fftSize=2048;ac.createMediaStreamSource(stream).connect(meter);
@@ -653,12 +696,12 @@ async function begin(file){
     feed.onresize=orient;orient();
     if(!file){recStart();lamp("kapali")}
     pistonNo=1;doneAt=null;lampHold=false;restartAt=null;cycleT0=0;frameErr=0;faceWarned=false;stage.classList.add('active');pistonTag();
-    if(!file)stream.getVideoTracks()[0].onended=()=>finish('Akış sonu','Kamera bağlantısı kesildi.');
+    if(!file){camDrops=0;camResumed=false;stream.getVideoTracks()[0].onended=e=>camLost(id,e.target)}
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
     feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};
     softRun=$('soft').checked;
     worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun});
-    watchdog=setInterval(()=>{if(source&&id===run&&performance.now()-lastSeen>4100)finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
+    watchdog=setInterval(()=>{if(source&&id===run&&!camBack&&performance.now()-lastSeen>4100)finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
     if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(id===run&&source)lock=w;else w.release()}).catch(()=>{});
     fit();grab();
   }catch(e){
