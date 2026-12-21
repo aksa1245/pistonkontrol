@@ -17,7 +17,8 @@
   // Dört videoda dış teflon sonuçları eskisiyle aynı kaldı; sıra uyarıları en çok 0,4 sn gecikti.
   const teflon = new Set(["outer_green"]);
   const TEFLON_SPAN = .5;
-  const modes = Object.freeze({full: Object.freeze([...rings, ...tools]), rings, fixture: tools});
+  // Üstten sabit kamera (21.12.2026): O-ringler bu açıdan görülemiyor; teflonlar ve aparat adımları izlenir.
+  const modes = Object.freeze({full: Object.freeze([...rings, ...tools]), rings, fixture: tools, top: Object.freeze(["inner_green", "outer_green", ...tools])});
   const label = Object.freeze({
     inner_black: "İç siyah O-ring", inner_green: "İç turkuaz teflon",
     outer_black: "Dış kahverengi O-ring", outer_green: "Dış turkuaz teflon",

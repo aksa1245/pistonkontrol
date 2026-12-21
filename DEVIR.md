@@ -124,3 +124,46 @@ ne yaptığını sade Türkçeyle anlat.
 - Renk ölçümü (14_31_01): teflon B-R 24–31, doygunluk 0,11–0,18; alüminyum B-R 15–17, doygunluk 0,07; mavi tepsi B-R 46; zemin B-R 19. Görüntü genel olarak maviye kaymış, soluk → renk tek başına yetmez; pistona göre yerel karşılaştırma ya da kamera ayarı (beyaz dengesi/doygunluk sabit) gerekli.
 - Operasyon akışı (14_31_01): 3 sn piston matta, 6–21 iç parçalar (eller delikte), 24–25 piston matta, 27–54 dış parçalar (piston elde eğik), 57–63 piston aparata, 69–72 ek aparat, 75–81 çevirme, 84–90 çıkarma. Turkuaz iç teflon 13,5–16,5 iç kenarda, dış teflon 39 sn dış kenarda görülüyor.
 - Yüz gizleme: 14:13:57 kaydında kamera eldeyken alttan ve eğik görünen yüz kapanmadı (YuNet eğik/ters yüzde zayıf).
+
+### Üstten kamera modülü (ust.js, 2026-12-21.2)
+- Ayarlar → "Kamera yerleşimi": Üstten (varsayılan, bilgisayar) / Önden-elde. Üstten seçiliyse motor eski rings/fixture/seat algılamasını çalıştırmaz; yalnız ust.js aparat adımlarını (loaded, cap, cw, ccw) üretir ve kapsam "Sadece aparat" yapılır.
+- Aparat yuvası Hough ile bulunur (görüntünün alt %42'si; matta duran piston daha yukarıda). Yuva merkezinden parlaklık profili: APARAT (boş), PISTON (ortası koyu + parlak geniş halka), EL (kırmızı eldiven >%6), DUZ (ek aparat/boş taban).
+- Piston aparatta = 0,4 sn kesintisiz PISTON. Ek aparat = piston görüldükten sonra 1,5 sn piston yüzü kapalı. Dönüş = ek aparat varken eldiven ekseninin yuva merkezine göre ≥30° bir yöne, sonra diğer yöne dönmesi (iki ardışık kare). Ek aparat bir kez görülünce aparat 1 sn boş kalana kadar yeni yerleşme sayılmaz.
+- Ölçüm (WIN 14_31, 14_33, 14_34, 14_35, 14_36; tek tek kare, 10 Hz): 5 videonun hepsinde piston aparatta → ek aparat → sağa → sola sırası bulundu. 14_31: 68,2 / 74,6 / 75,9 / 77,1 sn (kullanıcı: piston 63–67, ek aparat 73–75, dönüş 75–77).
+- O-ring/teflon bu açıdan çözülemedi: piston matta düzken oluklar üstten görünmüyor (radyal profil 3/25/57 sn aynı); eldeyken eğik pistonda iç teflon tam çözünürlükte ince mavi çizgi (B−R 27–43, doygunluk .17–.24; alüminyum B−R 12–19, .06–.09) ama 624 px karede kayboluyor, eldiven manşeti ve tepsi de mavi. Öneriler: açık renk zemin, kameranın beyaz dengesini sabitlemek, halkalar için ikinci (önden) kamera.
+
+### Teflon ve eldiven (2026-12-21.2, aynı gün devamı)
+- Kullanıcı: "teflon kritik; yarın yeşil ya da siyah eldiven olabilir; gerekirse birden fazla kural koy".
+- Yeni kapsam "Teflon ve aparat" (sequence.js mode `top`): iç teflon → dış teflon → piston aparatta → ek aparat → sağa/sola. Üstten kamerada varsayılan. O-ringler bu kamerada görülemiyor (kullanıcıya söylendi).
+- app.js teflon beklenirken matın bölgesini (genişlik %30–80, yükseklik üst %85) kameranın kendi çözünürlüğünde `hi` olarak motora gönderir; kayda girmez.
+- ust.js `teflon()` kuralları (14_31 ve 14_33 karelerinden ölçüldü): turkuaz piksel (B/R 1,28–1,8, G/R 1,1–1,45, doyg. ≥ .15) → son 4 sn'nin 3'ünde aynı yerde olan sabit turkuaz atılır (tepsi kenarı, tepside/matta duran yedek teflonlar) → bağlı parçaya çember (≥50°, sapma ≤ %15) → iç teflon: yarıçap < 60 px, alüminyum yayın dışında (≥ .5), renk gücü B/R ≥ 1,45 ve doyg. ≥ .31 (delik pahı yansıması 1,35–1,39 / .26–.28) → dış teflon: ≥1100 px, yayın 35 px yakınında alüminyum ≥ .55 (yedek/elde tutulan teflon ≤ .47), iç teflondan 5 sn sonra → 1,5 sn içinde 2 kare. Aparat yuvası çevresi ve aparat boşaldıktan sonraki 6 sn sayılmaz (bitmiş pistonun teflonları).
+- Eldiven: el = doygunluk ≥ .4 renkli piksel (kırmızı/yeşil/mavi fark etmez). Siyah eldiven için dönüş ekseninde piston aparattayken alınan gri referanstan > 45 koyulaşma da el sayılır (yalnız ek aparat takılıyken).
+
+### Teflon kuralları sıkılaştırıldı (2026-12-22.1)
+Kullanıcı 14_33'ü saniye saniye anlattı: çevrim başında (2–4 sn) yedek teflonlar ve O-ringler masaya bırakılıyor.
+Dış teflon için kurallar (hepsi birlikte):
+- Hareket: yay merkezi son 1 sn'de ≥ 2 adayda > 8 px oynamalı (masada duran teflon ≤ 7 px).
+- Yakın alüminyum: yayın 3–12 px yanında piston kenarı, o+ii ≥ .34 (masaya pistonun yanına bırakılan teflon .26–.31).
+- Ön kanıt: çevrimde iç teflon doğrulanmadan dış teflon için 2,5 sn içinde 1,2 sn'ye yayılmış ≥ 5 isabet.
+- Sıra bağlamı: iç teflonun İLK doğrulanmasından sonraki 5 sn dış sayılmaz (son iç isabeti değil; takılı iç teflon sonra da görünür).
+- Dış teflon kanıtı 0,8 sn tutulur.
+- Sabitlik öğrenmesi 1 sn'de kalır (0,5 sn denendi: elde sabit tutulan iç teflonu da sabit saydı).
+- 2 sn'den eski anlıklar atılır (yeni çevrimde eski harita kullanılmaz).
+Ek aparat:
+- Ancak piston 1 sn kesintisiz açık göründükten sonra sayılır (siyah eldivenle bastırma ek aparat sanılıyordu).
+- 0,3 sn'lik PISTON titreşimi sayacı bozmaz.
+Hakem ajanın bulduğu düzeltmeler:
+- Yapı elemanı Mat sızıntısı giderildi.
+- next() ek aparat göstergesini kapatıyor.
+- Dijital yakınlaştırmada piksel ölçeği hi.cam (kamera genişliği) ile hesaplanıyor.
+Sonuç (5 video, 0,1 sn adım, "Teflon ve aparat"):
+
+| Eldiven | Sonuç |
+|---|---|
+| Kırmızı | 5/5 videoda 6/6 adım sırasıyla bulundu, yanlış uyarı yok |
+| Yeşil benzetimi | 2/2 tam |
+| Siyah benzetimi | 14_31 tam; 14_33'te sağa dönüş kaçtı |
+
+Benzetim kırmızı pikselleri düz siyaha boyuyor; gerçek siyah eldivenle tekrar denenmeli.
+O-ringler üstten kamerada ayırt edilemiyor: siyah O-ring siyah matta, kahverengi O-ring mavi renk kaymasında.
+Araştırma ajanının önerisi: pistonun kutupsal açılımı, alüminyuma göre beyaz dengesi, masa envanteri. Sonraki iş.

@@ -33,7 +33,7 @@
 </div></header>
 <main class="wrap">
 <div class="title"><h1>Montaj takibi</h1>
-<label class="choice"><select id="mode" aria-label="Kontrol kapsamı"><option value="full">Tam çevrim</option><option value="rings">Piston ve O-ring</option><option value="fixture">Sadece aparat</option></select><svg><use href="#down"/></svg></label></div>
+<label class="choice"><select id="mode" aria-label="Kontrol kapsamı"><option value="full">Tam çevrim</option><option value="rings">Piston ve O-ring</option><option value="fixture">Sadece aparat</option><option value="top">Teflon ve aparat (üstten kamera)</option></select><svg><use href="#down"/></svg></label></div>
 <div id="err" role="alert" hidden></div>
 <div class="layout">
 <div class="left">
@@ -92,6 +92,8 @@
 <dialog id="settingsD">
 <div class="row"><h2>İzleme ayarları</h2><button data-close aria-label="Kapat"><svg><use href="#close"/></svg></button></div>
 <label id="camRow" hidden>Kamera<select id="camsel"><option value="">Otomatik</option></select></label>
+<label>Kamera yerleşimi<select id="view"><option value="ust">Üstten (tezgâha bakan sabit kamera)</option><option value="yan">Önden / elde (telefon videoları)</option></select></label>
+<p>Üstten kamerada iç ve dış turkuaz teflon, piston aparatta, ek aparat, sağa ve sola dönüş otomatik görülür ("Teflon ve aparat" kapsamı). Siyah ve kahverengi O-ringler bu açıdan görülemiyor.</p>
 <label id="facingRow" class="phone">Telefon kamerası<select id="facing"><option value="environment">Arka kamera</option><option value="user">Ön kamera</option></select></label>
 <label>Sesli uyarı<input id="sound" type="checkbox" checked></label>
 <label id="spkRow" hidden>Hoparlör<select id="spksel"><option value="">Varsayılan</option></select></label>

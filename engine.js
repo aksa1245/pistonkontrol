@@ -1,9 +1,9 @@
 /* OpenCV runs in this worker. No video, audio or detection results leave the device. */
 'use strict';
-let heldW=0, heldSeen=-9, pend=null, seat=null, held=null, cvapi, rings, zoomRings, fixture, scene, old, frozenSince, frameNo=0, lastContext={}, sharpen=false;
+let heldW=0, heldSeen=-9, pend=null, seat=null, held=null, cvapi, rings, zoomRings, fixture, scene, old, frozenSince, frameNo=0, lastContext={}, sharpen=false, ust=null;
 function init() {
   try {
-    importScripts('opencv.js','rings.js','fixture.js','seat.js','context.js');
+    importScripts('opencv.js','rings.js','fixture.js','seat.js','context.js','ust.js');
     Promise.resolve(self.cv).then(c=>{
       cvapi=c;
       if(typeof c.Mat!=='function')throw Error('OpenCV');
@@ -14,7 +14,8 @@ function init() {
 function failed(e){
   postMessage({kind:'error',detail:String(e?.message||e).slice(0,160)});
 }
-function reset(mode) {
+function reset(mode,view,next) {
+  const keep=next&&view==='ust'?ust:null;
   fixture?.destroy();
   // Aparat bölümünde piston izleme denendi (16.12.2026): elde tutulan kamerada çerçeve aparat, boş silindir ve tepsi arasında atlıyor; sabit kamerayla yeniden ele alınacak.
   rings=mode==='fixture'?null:new Rings(cvapi);
@@ -24,6 +25,10 @@ function reset(mode) {
   seat=mode==='rings'?null:new Seat(cvapi);
   scene=new Context(cvapi);
   frameNo=0;old=null;frozenSince=null;lastContext={};
+  // Üstten sabit kamera (fabrika, 21.12.2026): yandan/elde kamera için yazılan halka, aparat ve yuva algılaması
+  // bu açıda çalışmıyor (mavi tezgâh dış teflon sanılıyordu). Yalnız ust.js aparat adımlarını üretir.
+  ust=null;
+  if(view==='ust'){fixture?.destroy();rings=zoomRings=fixture=seat=null;ust=keep||new Ust(cvapi);keep?.next()}
 }
 function health(data,w,h,t) {
   const tiny=new Uint8Array(64*48);
@@ -67,8 +72,8 @@ function focus(src,t){
 onmessage=({data:d})=>{
   let src,soft;
   try {
-    if(d.kind==='start'){reset(d.mode);sharpen=!!d.sharpen;return}
-    if(d.kind==='stop'){fixture?.destroy();fixture=seat=rings=zoomRings=scene=old=held=pend=null;return}
+    if(d.kind==='start'){reset(d.mode,d.view,d.next);sharpen=!!d.sharpen;return}
+    if(d.kind==='stop'){fixture?.destroy();fixture=seat=rings=zoomRings=scene=old=held=pend=ust=null;return}
     if(d.kind!=='frame'||!scene)return;
     const t0=performance.now(),{w,h,t,id}=d,bytes=new Uint8ClampedArray(d.rgba);
     const {blocked,frozen}=health(bytes,w,h,t);
@@ -123,6 +128,7 @@ onmessage=({data:d})=>{
           }
         }
       }
+      if(ust){b=ust.update(src,t,d.hi?{...d.hi,data:new Uint8ClampedArray(d.hi.data)}:null);delete b.ust;for(const k of ['inner_green','outer_green'])if(k in b){a[k]=b[k];delete b[k]}}
       if(fixture)b=fixture.update(src,t);
       // Yeni aparat kuralı (seat.js) eski şablon eşleştirmesiyle birlikte çalışır; yüksek olan kullanılır.
       if(seat){

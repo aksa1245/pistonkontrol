@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-21.1';
+const VERSION = '2026-12-22.1';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 
@@ -25,6 +25,7 @@ const CORE = [
   'sequence.js',
   'context.js',
   'yuz.js',
+  'ust.js',
   'yuz-modeli.onnx'
 ];
 

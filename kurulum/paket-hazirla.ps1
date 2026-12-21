@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Hedef)
 $Kaynak = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $prog = Join-Path $Hedef 'program'
 New-Item -ItemType Directory -Force $prog | Out-Null
-$dosyalar = 'index.html','app.js','engine.js','rings.js','fixture.js','seat.js','context.js','sequence.js','opencv.js','style.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','OPENCV-LICENSE.txt','yuz.js','yuz-modeli.onnx','YUZ-MODELI-LICENSE.txt'
+$dosyalar = 'index.html','app.js','engine.js','rings.js','fixture.js','seat.js','context.js','ust.js','sequence.js','opencv.js','style.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','OPENCV-LICENSE.txt','yuz.js','yuz-modeli.onnx','YUZ-MODELI-LICENSE.txt'
 foreach ($d in $dosyalar) { Copy-Item -Force (Join-Path $Kaynak $d) $prog }
 Copy-Item -Force (Join-Path $PSScriptRoot 'sunucu.ps1') $Hedef
 Copy-Item -Force (Join-Path $PSScriptRoot 'baslat.ps1') $Hedef

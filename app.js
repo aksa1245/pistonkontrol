@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id);
 const feed=$('feed'),stage=$('viewer'),still=$('last'),canvas=document.createElement('canvas');
 const c=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+const hiCanvas=document.createElement('canvas'),hc=hiCanvas.getContext('2d',{alpha:false,willReadFrequently:true});
 const icon=n=>'<svg aria-hidden="true"><use href="#'+n+'"/></svg>';
 const time=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':');
 const stamp=t=>time(t)+','+Math.floor((t+.00001)*10)%10;
@@ -185,7 +186,7 @@ function render(){
   $('count').textContent=found+' / '+seq.steps.length;
   $('steps').replaceChildren();$('progress').replaceChildren();
   seq.steps.forEach((k,i)=>{
-    if(k==='inner_black'||k==='loaded')$('steps').append(text('h3',k==='loaded'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
+    if(k==='inner_black'||k==='loaded'||(k==='inner_green'&&seq.mode==='top'))$('steps').append(text('h3',k==='loaded'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
     const hit=k in seq.found,missing=!hit&&(seq.done||seq.skipped.has(k));
     const cl=hit?'ok':missing?'bad':todo[0]===k?'current':'';
     const row=text('div','','step '+cl),mark=text('i',i+1);
@@ -485,7 +486,7 @@ function nextPiston(t){
   pistonNo++;doneAt=null;restartAt=t;cycleT0=t;
   resetSequence();
   seq.event(t,'cycle','next','Piston '+pistonNo+' · yeni çevrim kendiliğinden başladı');
-  worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun});
+  worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun,view:$('view').value,next:true});
   pistonTag();render();
 }
 function pistonTag(){$('tag').textContent=(source==='file'?'Video analizi':rec?'Canlı · kayıt':'Canlı')+' · Piston '+pistonNo}
@@ -556,7 +557,7 @@ function loadEngine(){
       if(seq.remaining().length&&elapsed>2.3&&hz<3){slowSince??=d.t;if(d.t-slowSince>=1.5)seq.alert(d.t,'slow','Kare hızı düşük. Adımlar kaçabilir. Diğer uygulamaları kapatıp tekrar deneyin.')}else slowSince=null;
       if(restartAt===null||d.t-restartAt>=5)seq.observe(d.t,d.scores,d.blocked||d.frozen);
       if(lampHold&&seq.remaining().length<seq.steps.length){lamp('kapali');lampHold=false}
-      if(seq.mode==='full'&&!seq.remaining().length){doneAt??=d.t;if(d.t-doneAt>=2){nextPiston(d.t);box(null);if(pendingEnd){finish('Video sonu');return}schedule();return}}
+      if((seq.mode==='full'||seq.mode==='top')&&!seq.remaining().length){doneAt??=d.t;if(d.t-doneAt>=2){nextPiston(d.t);box(null);if(pendingEnd){finish('Video sonu');return}schedule();return}}
       const rp=seq.remaining().some(k=>MODES.rings.includes(k));if(ringPhase&&!rp){ticks=[d.t];slowSince=null}ringPhase=rp;
       box(d.box);$('timer').textContent=time(d.t);faceBoxes();
       const quality=elapsed<.55?'Analiz ediliyor':hz.toFixed(1).replace('.',',')+' Hz';
@@ -605,7 +606,16 @@ function grab(){
     c.drawImage(feed,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);measure(t);
     findFaces();
     const rgba=c.getImageData(0,0,w,h).data.buffer;
-    processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,rings:seq.remaining().some(k=>MODES.rings.includes(k))},[rgba]);
+    // Üstten kamerada teflonlar 624 px karede kayboluyor (ince bant): teflon adımı beklenirken matın bulunduğu bölge
+    // (genişliğin %30–80'i, yüksekliğin üst %85'i) kameranın kendi çözünürlüğünde ayrıca gönderilir. Kayda girmez.
+    let hi=null;
+    if($('view').value==='ust'&&seq.remaining().some(k=>k==='inner_green'||k==='outer_green')){
+      const hx=Math.round(sw*.3),hw=Math.round(sw*.5),hh=Math.round(sh*.85);
+      if(hiCanvas.width!==hw||hiCanvas.height!==hh){hiCanvas.width=hw;hiCanvas.height=hh}
+      hc.drawImage(feed,(vw-sw)/2+hx,(vh-sh)/2,hw,hh,0,0,hw,hh);
+      hi={w:hw,h:hh,ox:hx,oy:0,nat:Math.round(sw),cam:vw,data:hc.getImageData(0,0,hw,hh).data.buffer};
+    }
+    processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,hi,rings:seq.remaining().some(k=>MODES.rings.includes(k))},hi?[rgba,hi.data]:[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}
 }
 async function openCamera(){
@@ -700,7 +710,9 @@ async function begin(file){
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
     feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};
     softRun=$('soft').checked;
-    worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun});
+    if($('view').value==='ust'&&seq.mode!=='fixture'&&seq.mode!=='top')warn('Üstten kamerada O-ringler görülemiyor. Kapsamı "Teflon ve aparat" yapın.');
+    if($('view').value!=='ust'&&seq.mode==='top')warn('"Teflon ve aparat" kapsamı üstten kamera içindir. Ayarlardan kamera yerleşimini kontrol edin.');
+    worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun,view:$('view').value});
     watchdog=setInterval(()=>{if(source&&id===run&&!camBack&&performance.now()-lastSeen>4100)finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
     if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(id===run&&source)lock=w;else w.release()}).catch(()=>{});
     fit();grab();
@@ -722,13 +734,19 @@ let unloading=false;
 window.addEventListener('pagehide',()=>{unloading=true;if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
   const csv=[['Çevrim','Piston','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
-  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.piston||1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.piston||1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat',top:'Teflon ve aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
   const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
 // Bilgisayar sürümünde telefon yazıları gizlenir, bilgisayar yazıları görünür (kullanıcı, 20.12.2026).
 if(DESKTOP){document.body.classList.add('pc');document.title='PistonKontrol • Bilgisayar'}
+// Kamera yerleşimi (fabrika denemesi 21.12.2026): bilgisayarda varsayılan üstten bakan sabit kamera.
+// Üstten kamerada şimdilik yalnız aparat adımları görülür; kapsam "Sadece aparat" yapılır (kullanıcı değiştirebilir).
+try{$('view').value=localStorage.getItem('pk-view')||(DESKTOP?'ust':'yan')}catch{$('view').value=DESKTOP?'ust':'yan'}
+function viewMode(){const u=$('view').value==='ust',m=$('mode').value;if(u&&m!=='fixture'&&m!=='top'){$('mode').value='top';resetSequence()}else if(!u&&m==='top'){$('mode').value='full';resetSequence()}}
+$('view').onchange=()=>{try{localStorage.setItem('pk-view',$('view').value)}catch{};viewMode();idle();render()};
+viewMode();
 applyZoom();idle();render();loadEngine();faceSetup();
 let swDone=false;
 function offlineSetup(){

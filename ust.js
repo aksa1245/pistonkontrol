@@ -1,0 +1,250 @@
+// Üstten bakan sabit kamera (fabrika denemesi 21.12.2026, WIN_20261221_14_31_01 … 14_36_58 videoları).
+// Kamera tezgâha yukarıdan bakar; aparat (alıştırma aparatı) görüntünün alt ortasında yuvarlak bir yuvadır.
+// Aparat yuvasının merkezinden dışa doğru parlaklık profili beş durumu ayırır (5 videoda aynı sıra):
+//   APARAT : aparat boş — ortası açık, kenarda parlak halka (yarıçapın ~0,7–0,9'u)
+//   PISTON : piston aparatta — ortası koyu (delik), hemen dışında çok parlak geniş halka (piston yüzü)
+//   EL     : eldiven (renkli; siyah eldivende dönüş için referans farkı) yuvanın üstünde
+//   DUZ    : düz, karşıtlıksız — ek aparat üstte ya da boş taban plakası
+// Adımlar: piston aparatta (0,4 sn kesintisiz PISTON) → ek aparat (piston görüldükten sonra 1,5 sn
+// piston yüzü kapalı ve eller ya da düz yüzey) → sağa/sola dönüş (ek aparat takılıyken eldivenlerin
+// yuva merkezine göre ekseni bir yöne ≥30°, sonra diğer yöne ≥30° döner; 4 videoda 39–99°, yerleştirmede ≤31°).
+// Siyah iç ve kahverengi dış O-ring bu açıdan görülemiyor (piston matta düzken oluklar görünmüyor, siyah mat önünde siyah halka).
+// Teflonlar teflon() ile, tam çözünürlüklü kesitte birden fazla kuralla aranır. Mavi tezgâh artık teflon sayılmaz (2. saniye uyarısı).
+(() => {
+  'use strict';
+  const red = (r, g, b) => r > 80 && r > g * 1.45 && r > b * 1.35;
+  class Ust {
+    constructor(cv) {
+      this.cv = cv;
+      this.c = null; this.cands = []; this.lastCal = -9;
+      this.state = '?'; this.since = 0; this.pistonFrom = null;
+      this.loadedSeen = false; this.capFrom = null; this.capOn = false; this.capDone = false; this.emptyFrom = null;
+      this.prevA = null; this.cum = 0; this.lo = 0; this.hi = 0; this.cwHits = 0; this.ccwHits = 0; this.cwAt = -9; this.ccwAt = -9;
+    }
+    // Aparat yuvasını Hough çemberiyle bulur (alt orta bölge, yüksekliğin %58 altı: matta duran piston
+    // y≈%50 civarında; 14_31 videosunda yuva sanılıyordu). Eller yuvadayken aranmaz.
+    calibrate(src, t) {
+      const cv = this.cv, W = src.cols, H = src.rows, s = W / 640;
+      const x0 = Math.round(W * .2), y0 = Math.round(H * .58), w = Math.round(W * .6), h = H - y0;
+      let roi, g, c;
+      try {
+        roi = src.roi(new cv.Rect(x0, y0, w, h)); g = new cv.Mat(); c = new cv.Mat();
+        cv.cvtColor(roi, g, cv.COLOR_RGBA2GRAY); cv.GaussianBlur(g, g, new cv.Size(5, 5), 1.5);
+        cv.HoughCircles(g, c, cv.HOUGH_GRADIENT, 1, 20 * s, 80, 30, Math.round(33 * s), Math.round(50 * s));
+        if (!c.cols) return;
+        const p = {x: c.data32F[0] + x0, y: c.data32F[1] + y0, r: c.data32F[2]};
+        this.cands.push(p); if (this.cands.length > 7) this.cands.shift();
+        const med = k => this.cands.map(q => q[k]).sort((a, b) => a - b)[this.cands.length >> 1];
+        const m = {x: med('x'), y: med('y'), r: med('r')};
+        // En az 3 tutarlı ölçüm (yarıçapın %20'si içinde) yuvayı kilitler; kamera oynarsa yeniden kurulur.
+        const ok = this.cands.filter(q => Math.hypot(q.x - m.x, q.y - m.y) < m.r * .2).length;
+        if (ok >= 3) this.c = m;
+      } finally { roi?.delete(); g?.delete(); c?.delete(); }
+    }
+    profile(src) {
+      const W = src.cols, H = src.rows, d = src.data, {x: cx, y: cy} = this.c, s = W / 640;
+      const step = 4 * s, n = 18, R = step * n, sum = new Float64Array(n), cnt = new Float64Array(n);
+      let reds = 0, all = 0, sxx = 0, syy = 0, sxy = 0, nr = 0, colored = 0;
+      const ra = 25 * s, rb = 95 * s, lim = Math.max(R, rb);
+      const x0 = Math.max(0, Math.round(cx - lim)), y0 = Math.max(0, Math.round(cy - lim)), x1 = Math.min(W, Math.round(cx + lim)), y1 = Math.min(H, Math.round(cy + lim));
+      const ref = this.ref && this.ref.x0 === x0 && this.ref.y0 === y0 && this.ref.w === x1 - x0 && this.ref.h === y1 - y0 ? this.ref : null;
+      const gray = new Uint8Array((x1 - x0) * (y1 - y0));
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy), i = 4 * (y * W + x), a = d[i], g = d[i + 1], b = d[i + 2];
+          // El (eldiven rengi ne olursa olsun, kullanıcı 21.12.2026): renkli eldiven (kırmızı/yeşil/mavi/sarı: doygunluk ≥ .4)
+          // ya da piston aparata oturduğunda alınan referanstan 45'ten fazla koyulaşan yer (siyah eldiven parlak pistonun üstünde).
+          const mx = Math.max(a, g, b), v = (a + g + b) / 3, j = (y - y0) * (x1 - x0) + (x - x0);
+          gray[j] = v;
+          const col = mx >= 70 && (mx - Math.min(a, g, b)) / mx >= .4;
+          if (col) colored++;
+          // Referans farkı yalnız dönüş ekseni için (ek aparat takılıyken); durum sınıflaması renkli eldivene bakar,
+          // yoksa piston çıkınca koyulaşan yer "el" sayılır ve aparat boş durumu hiç görülmezdi.
+          const isRed = col, isHand = col || (ref !== null && this.capOn && ref.g[j] - v > 45);
+          if (isHand && r >= ra && r <= rb) { sxx += dx * dx; syy += dy * dy; sxy += dx * dy; nr++; }
+          if (r >= R) continue;
+          all++;
+          if (isRed) { reds++; continue; }
+          const k = Math.floor(r / step); sum[k] += (a + g + b) / 3; cnt[k]++;
+        }
+      const p = Array.from(sum, (v, k) => cnt[k] > 20 * s * s ? v / cnt[k] : NaN);
+      this.lastGray = {x0, y0, w: x1 - x0, h: y1 - y0, g: gray, colored: all ? colored / all : 0};
+      return {p, rf: all ? reds / all : 0, axis: nr >= 300 * s * s ? .5 * Math.atan2(2 * sxy, sxx - syy) * 180 / Math.PI : null};
+    }
+    classify(p, rf) {
+      const ok = p.filter(v => !isNaN(v)); if (ok.length < 10) return '?';
+      const av = (a, b) => { let t = 0, m = 0; for (let k = a; k <= b; k++) if (!isNaN(p[k])) { t += p[k]; m++; } return m ? t / m : NaN; };
+      const mx = (a, b) => Math.max(...p.slice(a, b + 1).filter(v => !isNaN(v)));
+      const inner = av(0, 3), ring = mx(5, 8), gap = av(4, 6), rim = mx(7, 9);
+      if (rf > .06) return 'EL';
+      if (inner < 88 && ring - inner >= 40) return 'PISTON';
+      if (inner >= 88 && rim - gap >= 15 && rim >= 100) return 'APARAT';
+      if (Math.max(...ok) - Math.min(...ok) < 35) return 'DUZ';
+      return '?';
+    }
+    // ---- Teflonlar (21.12.2026, kullanıcı: "teflon kritik, eldiven yarın yeşil ya da siyah olabilir, gerekirse birden fazla kural") ----
+    // Tam çözünürlüklü kesit (hi) üzerinde çalışır; 624 px karede ince teflon bandı kayboluyor. Kurallar (14_31 videosunda ölçüldü):
+    //  1) Turkuaz piksel: B/R 1,28–1,8, G/R 1,1–1,45, doygunluk ≥ .15 (eldiven rengi kullanılmaz; yeşil eldivende B/R < 1,28).
+    //  2) Sabit turkuaz sayılmaz: son 2 saniyenin ~1,5'inde aynı yerde olan (tepsi kenarı, tepside duran yedek teflonlar).
+    //  3) Yay: bağlı turkuaz parçaya çember oturtulur; en az 50° yay, sapma ≤ %15 yarıçap, yarıçap piston ölçüsünde.
+    //  4) Kalınlık: teflon kalın bant (≥ 7,5–8,5 px); çıplak pistonun delik pahı maviyi yansıtır ama ince çizgidir (6–6,6 px).
+    //  5) İç teflon: alüminyum yayın dışında (delik kenarı). 14–15,6 sn'de bulundu, başka yerde yok.
+    //  6) Aparat yuvası çevresi sayılmaz. 7) Süreklilik: 1,5 sn içinde en az 2 karede.
+    teflon(hi, t, srcW) {
+      // sc: piksel ölçeği kameranın kendi genişliğine göre (dijital yakınlaştırmada kesit yine 1:1 kamera pikseli); nat: koordinat dönüşümü.
+      const cv = this.cv, nat = hi.nat, sc = (hi.cam || nat) / 1280, w = hi.w, h = hi.h, d = hi.data;
+      const cy = new cv.Mat(h, w, cv.CV_8UC1, new cv.Scalar(0)), al = new Uint8Array(w * h), cyRaw = new Uint8Array(w * h);
+      for (let j = 0, i = 0; j < w * h; j++, i += 4) {
+        const R = d[i] + 1, G = d[i + 1] + 1, B = d[i + 2] + 1, mx = Math.max(R, G, B), mn = Math.min(R, G, B), s = (mx - mn) / mx, v = (R + G + B) / 3, br = B / R, gr = G / R;
+        if (v >= 105 && s < .13 && br < 1.2) al[j] = 1;
+        else if (br >= 1.28 && br <= 1.8 && gr >= 1.1 && gr <= 1.45 && s >= .15 && v >= 45 && v <= 185) cyRaw[j] = 1;
+      }
+      // Sabitlik haritası: saniyede bir anlık turkuaz (7x7 genişletilmiş) saklanır; son 4 anlığın 3'ünde aynı yerde
+      // olan turkuaz sabittir (0,5 sn'lik öğrenme denendi: takılırken elde sabit tutulan iç teflonu da sabit saydı, 14_35/14_36'da
+      // iç teflon kaçtı). Çevrim başında masaya yeni bırakılan teflonlara karşı aşağıdaki ön kanıt kuralı var.
+      // Teflon adımı beklenmezken kesit gelmez; 2 sn'den eski anlıklarla (önceki çevrim) karar verilmez, öğrenme yeniden başlar.
+      if (!this.snaps || this.snapW !== w || this.snapH !== h || t - this.snapAt > 2) { this.snaps = []; this.snapW = w; this.snapH = h; this.snapAt = -9; this.stat = null; }
+      if (t - this.snapAt >= 1) {
+        this.snapAt = t;
+        const m = new Uint8Array(w * h), r = Math.max(1, Math.round(3 * sc));
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cyRaw[y * w + x])
+          for (let dy = -r; dy <= r; dy++) { const Y = y + dy; if (Y < 0 || Y >= h) continue; for (let dx = -r; dx <= r; dx++) { const X = x + dx; if (X >= 0 && X < w) m[Y * w + X] = 1; } }
+        this.snaps.push(m); if (this.snaps.length > 4) this.snaps.shift();
+        if (this.snaps.length >= 2) {
+          const need = Math.min(3, this.snaps.length), st = new Uint8Array(w * h);
+          for (let k = 0; k < st.length; k++) { let c = 0; for (const q of this.snaps) c += q[k]; if (c >= need) st[k] = 1; }
+          this.stat = st;
+        }
+      }
+      for (let j = 0; j < w * h; j++) if (cyRaw[j] && !(this.stat && this.stat[j])) cy.data[j] = 255;
+      const lab = new cv.Mat(), stt = new cv.Mat(), ce = new cv.Mat();
+      let inner = false, outer = false;
+      // Isınma: sabit turkuaz (tepsi kenarı) ancak 3 anlık görüntüden (3 sn) sonra bilinir; öncesinde karar verilmez
+      // (14_31 ve 14_33: program açılınca 2–4 sn arasında tepsi kenarı dış teflon sayılıyordu).
+      if (!this.stat || this.snaps.length < 3) { cy.delete(); lab.delete(); stt.delete(); ce.delete(); return {inner_green: 0, outer_green: 0}; }
+      try {
+        this.k3 ??= cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(3, 3)); cv.morphologyEx(cy, cy, cv.MORPH_CLOSE, this.k3);
+        const n = cv.connectedComponentsWithStats(cy, lab, stt, ce, 8), pts = {};
+        const amin = 30 * sc * sc, amax = 6000 * sc * sc;
+        for (let j = 0; j < w * h; j++) { const l = lab.data32S[j]; if (!l) continue; const a = stt.intAt(l, cv.CC_STAT_AREA); if (a < Math.max(amin, 400 * sc * sc) || a > amax) continue; (pts[l] || (pts[l] = [])).push(j % w, (j / w) | 0); }
+        const k = nat / srcW, fx = this.c ? [this.c.x * k - hi.ox, this.c.y * k - hi.oy, this.c.r * k] : null;
+        for (const l in pts) {
+          const p = pts[l], m = p.length / 2; let sx = 0, sy = 0;
+          for (let q = 0; q < p.length; q += 2) { sx += p[q]; sy += p[q + 1]; }
+          const mx = sx / m, my = sy / m; let suu = 0, svv = 0, suv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+          for (let q = 0; q < p.length; q += 2) { const u = p[q] - mx, v = p[q + 1] - my; suu += u * u; svv += v * v; suv += u * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u; }
+          const det = suu * svv - suv * suv; if (Math.abs(det) < 1e-6) continue;
+          const b1 = .5 * (suuu + suvv), b2 = .5 * (svvv + svuu), uc = (b1 * svv - b2 * suv) / det, vc = (b2 * suu - b1 * suv) / det;
+          const R = Math.sqrt(uc * uc + vc * vc + (suu + svv) / m), cx = uc + mx, cyy = vc + my;
+          if (!(R >= 22 * sc && R <= 125 * sc)) continue;
+          if (fx && Math.hypot(cx - fx[0], cyy - fx[1]) < fx[2] * 1.6) continue;
+          let e2 = 0; const angs = new Uint8Array(36);
+          for (let q = 0; q < p.length; q += 2) { const dx = p[q] - cx, dy = p[q + 1] - cyy; e2 += (Math.hypot(dx, dy) - R) ** 2; angs[Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * 36) % 36] = 1; }
+          const rms = Math.sqrt(e2 / m), span = angs.reduce((a, b) => a + b, 0) * 10;
+          if (rms > Math.max(3 * sc, .15 * R) || span < 50) continue;
+          const th = m / (span / 360 * 2 * Math.PI * R) / sc;
+          // Alüminyum yayın iç/dış yanında: yakın (3–12 px) ve uzak (3–35 px, iki yandan biri).
+          let inA = 0, outA = 0, farA = 0, tot = 0;
+          for (let q = 0; q < p.length; q += 4) {
+            const dx = p[q] - cx, dy = p[q + 1] - cyy, r = Math.hypot(dx, dy), ux = dx / r, uy = dy / r;
+            let far = 0;
+            for (const s of [1, -1]) {
+              let hit = 0;
+              for (let z = 3 * sc; z <= 35 * sc; z += 1) { const X = Math.round(cx + ux * (r + s * z)), Y = Math.round(cyy + uy * (r + s * z)); if (X >= 0 && Y >= 0 && X < w && Y < h && al[Y * w + X]) { if (z <= 12 * sc) hit = 1; far = 1; break; } }
+              if (s > 0) outA += hit; else inA += hit;
+            }
+            farA += far; tot++;
+          }
+          // Renk gücü: gerçek iç teflon B/R 1,50–1,56, doygunluk .33–.35; çıplak delik pahının yansıması 1,35–1,39 / .26–.28
+          // (14_31 6,5–10,5 sn). 14_33'te iç teflon eldivenle yarı kapalı (n 520–640), kalınlık ayırmıyordu.
+          let sbr = 0, ss = 0;
+          for (let q = 0; q < p.length; q += 2) { const i = 4 * (p[q + 1] * w + p[q]), R0 = d[i] + 1, G0 = d[i + 1] + 1, B0 = d[i + 2] + 1, a0 = Math.max(R0, G0, B0); sbr += B0 / R0; ss += (a0 - Math.min(R0, G0, B0)) / a0; }
+          const o = outA / tot, ii = inA / tot, fa = farA / tot, n0 = m / (sc * sc), br = sbr / m, sat = ss / m;
+          if (n0 >= 450 && br >= 1.45 && sat >= .31 && o >= .5 && o >= ii + .2 && R < 60 * sc) { if (!inner || n0 > inner.n) inner = {n: n0, x: cx, y: cyy}; }
+          // Dış teflon pistonun üstündedir: yayın 35 px yakınında alüminyum (gerçek .57–1,0; matta duran yedek teflon
+          // ve elde tutulan takılmamış teflon .11–.47).
+          // Yakın alüminyum kuralı: takılı teflonun 3–12 px yanında (iç ya da dış) piston kenarı vardır, o+ii ≥ .34 (gerçek .37–1,3);
+          // pistonun yanına masaya bırakılan teflonda yalnız uzak temas olur (14_34 21,7–22,9 sn: .26–.31).
+          else if (n0 >= 1100 && fa >= .55 && o + ii >= .34 && rms <= 10 * sc) { if (!outer || n0 > outer.n) outer = {n: n0, x: cx, y: cyy}; }
+        }
+      } finally { cy.delete(); lab.delete(); stt.delete(); ce.delete(); }
+      // Hareket kuralı: masada/tepside duran teflonun yay merkezi 1 sn içinde ≤ 7 px oynar (14_31 2,3–3,0 sn yedek teflonlar),
+      // eldeki pistondaki teflonunki 11–24 px. Son 1 sn içinde en az 2 aday olmalı ve merkezleri 8 px'ten fazla dağılmalı.
+      const moving = (arr, c, min) => { if (c) arr.push([t, c.x, c.y]); while (arr.length && t - arr[0][0] > 1) arr.shift(); if (!c || arr.length < min) return false; const xs = arr.map(a => a[1]), ys = arr.map(a => a[2]); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > 8 * sc; };
+      this.inC ??= []; this.outC ??= [];
+      // Teflonlar eldivenle yarı kapalı ve seyrek görünür (14_33 iç: 15,2 ve 15,4 sn; 14_34 dış: 29,6 ve 29,9 sn): 2 aday yeter.
+      inner = moving(this.inC, inner, 2); outer = moving(this.outC, outer, 2);
+      const keep = (arr, hit) => { if (hit) arr.push(t); while (arr.length && t - arr[0] > 1.5) arr.shift(); return arr.length >= 2 && hit; };
+      this.inHits ??= []; this.outHits ??= [];
+      // Sıra bağlamı: iç teflon İLK doğrulandıktan sonraki 5 sn dış teflon sayılmaz (arada dış O-ring takılıyor; 14_31'de 15,8 sn'de
+      // iç teflon takılırken eğik piston dış teflon gibi görünüyordu).
+      const I = keep(this.inHits, inner), O = keep(this.outHits, outer && !inner && t - (this.inFirst ?? -9) >= 5);
+      // (Son iç isabet değil ilk doğrulama: takılı iç teflon dış O-ring takılırken de görünür, 14_34 21–24 sn; dış teflon 28–30 sn.)
+      if (inner) this.inLast = t;
+      // Ön kanıt kuralı: çevrimde iç teflon henüz doğrulanmadıysa dış teflon için daha güçlü kanıt istenir (2,5 sn içinde
+      // 1,2 sn'ye yayılmış ≥ 5 isabet). Çevrim başında masaya bırakılan teflonlar (14_33 4,2 sn) kısa sürer; gerçek sıra
+      // hatası (iç teflonsuz dış teflon takma) bastırarak 2–3 sn sürdüğü için yine yakalanır.
+      this.outLong ??= []; if (O) this.outLong.push(t); while (this.outLong.length && t - this.outLong[0] > 2.5) this.outLong.shift();
+      const strong = this.outLong.length >= 5 && t - this.outLong[0] >= 1.2;
+      if (I) { this.inAt = t; this.inDone = true; this.inFirst ??= t; } if (O && (this.inDone || strong)) this.outAt = t;
+      // Dış teflon kanıtı 0,8 sn tutulur: sıra kontrolü dış teflon için 0,5 sn'ye yayılmış 3 kare ister (14_34'te dış teflon
+      // yalnız 29,6–30,3 sn görünüyor, piston yan duruyor).
+      return {inner_green: t - (this.inAt ?? -9) < .35 ? .9 : 0, outer_green: t - (this.outAt ?? -9) < .8 ? .9 : 0};
+    }
+    // Yeni piston (çevrim kendiliğinden yeniden başladı): aparat bilgisi ve yuva konumu kalır, teflon kanıtı sıfırlanır.
+    // Ek aparat göstergesi de kapanır (önceki pistonun takılı ek aparatı yeni çevrimde sıra uyarısı vermesin); capDone kalır,
+    // aparat boşalınca (APARAT ≥ 1 sn) sıfırlanır.
+    next() { this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; }
+    update(src, t, hi) {
+      const out = {loaded: 0, cap: 0, cw: 0, ccw: 0};
+      // Bitmiş piston aparattan çıkıp masaya konurken teflonları görünür; yeni çevrimde sırasız teflon sayılmasın diye
+      // aparat boşaldıktan sonra 6 sn teflon kanıtı alınmaz (sabitlik haritası yine güncellenir).
+      if (hi) { const tf = this.teflon(hi, t, src.cols); if (t >= (this.quietUntil ?? -9)) Object.assign(out, tf); }
+      if (!this.c || (t - this.lastCal > 1 && this.state !== 'EL')) { if (t - this.lastCal > .3) { this.lastCal = t; this.calibrate(src, t); } }
+      if (!this.c) return out;
+      const {p, rf, axis} = this.profile(src), st = this.classify(p, rf);
+      if (st !== this.state) { this.state = st; this.since = t; }
+      // Piston aparatta: 0,4 sn kesintisiz.
+      if (st === 'PISTON') { this.pistonFrom ??= t; } else this.pistonFrom = null;
+      // Ek aparat bu pistonda bir kez görüldüyse (capDone), ek aparat çıkarılınca yeniden görünen piston yeni yerleşme sayılmaz
+      // (14_33 ve 14_35 videolarında çevrim sonunda ikinci "piston aparatta" çıkıyordu).
+      const loadedNow = !this.capDone && this.pistonFrom !== null && t - this.pistonFrom >= .4;
+      // Siyah eldiven için referans: piston aparatta, eller yokken (renkli piksel yok) yuva çevresinin gri görüntüsü.
+      if (loadedNow && this.lastGray && this.lastGray.colored < .005) this.ref = this.lastGray;
+      if (loadedNow) { this.loadedSeen = true; this.capFrom = null; this.emptyFrom = null; }
+      // Açık piston kuralı: ek aparat sayacı ancak piston 1 sn kesintisiz açık göründükten sonra başlar. Siyah eldivende
+      // pistonu bastıran el pistonun koyu içi gibi okunuyor; yerleştirme sırasındaki bastırma ek aparat sanılıyordu (14_31 65,5 sn).
+      if (loadedNow && t - this.pistonFrom >= 1) this.clearSeen = true;
+      // Piston çıkarıldı (aparat 1 sn boş): yeni piston için baştan.
+      if (st === 'APARAT') { this.emptyFrom ??= t; if (t - this.emptyFrom >= 1) { if (this.capDone) this.quietUntil = t + 6; this.loadedSeen = false; this.clearSeen = false; this.capOn = false; this.capDone = false; this.capFrom = null; } }
+      else this.emptyFrom = null;
+      // Ek aparat: piston görüldükten sonra piston yüzü 1,5 sn kapalı (eller ya da düz yüzey). 0,3 sn'ye kadar araya giren
+      // PISTON karesi sayacı bozmaz (siyah eldivende el, pistonun koyu içi gibi okunup tek tek PISTON karesi veriyordu).
+      if (this.loadedSeen && this.clearSeen && !this.capDone && (st === "EL" || st === "DUZ" || st === "?")) {
+        this.capFrom ??= t; this.coverAt = t;
+        if (t - this.capFrom >= 1.5 && !this.capOn) { this.capOn = this.capDone = true; this.cum = this.lo = this.hi = 0; this.prevA = null; this.cwHits = this.ccwHits = 0; }
+      } else if (!this.capOn && !(this.capFrom !== null && st === "PISTON" && t - this.coverAt <= .3)) this.capFrom = null;
+      if (this.capOn && (st === 'PISTON' || st === 'APARAT')) { if (t - this.since >= .6) this.capOn = false; }
+      // Dönüş: eldiven ekseninin açısı (görüntüde saat yönü = üstten bakınca sağa).
+      if (this.capOn && axis !== null) {
+        if (this.prevA !== null) { let da = axis - this.prevA; while (da > 90) da -= 180; while (da < -90) da += 180; if (Math.abs(da) < 30) this.cum += da; }
+        this.prevA = axis;
+        this.lo = Math.min(this.lo, this.cum); this.hi = Math.max(this.hi, this.cum);
+        // Tek karelik sıçrama sayılmaz: iki ardışık karede ≥30°.
+        this.cwHits = this.cum - this.lo >= 30 ? this.cwHits + 1 : 0;
+        this.ccwHits = this.hi - this.cum >= 30 ? this.ccwHits + 1 : 0;
+        if (this.cwHits >= 2) { this.cwAt = t; this.lo = this.cum; }
+        if (this.ccwHits >= 2) { this.ccwAt = t; this.hi = this.cum; }
+      }
+      out.loaded = loadedNow ? .9 : 0;
+      out.cap = this.capOn ? .9 : 0;
+      out.cw = t - this.cwAt < .5 ? .9 : 0;
+      out.ccw = t - this.ccwAt < .5 ? .9 : 0;
+      const W = src.cols, H = src.rows, r = this.c.r * 1.6;
+      out.box = [(this.c.x - r) / W, (this.c.y - r) / H, 2 * r / W, 2 * r / H];
+      out.ust = st;
+      return out;
+    }
+  }
+  globalThis.Ust = Ust;
+})();
