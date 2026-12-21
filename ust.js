@@ -92,9 +92,10 @@
     //  6) Aparat yuvası çevresi sayılmaz. 7) Süreklilik: 1,5 sn içinde en az 2 karede.
     // O-ring adımları (kullanıcı kararı 22.12.2026: "ilk takma hareketinde okey verilebilir"). Üstten kamerada O-ring
     // parça olarak ayırt edilemedi; operatörün eldeki pistonla çalıştığı süre ve sıra izlenir (hareketle doğrulama):
-    //  - İç siyah O-ring: iç teflondan önce eldeki (hareket eden) piston toplam 2 sn işlenmeli.
+    //  - İç siyah O-ring: iç teflondan önce eldeki (hareket eden) piston toplam 3,5 sn işlenmeli (kullanıcı: 2 sn çok hızlı,
+    //    operatör o sürede montaj yapamaz).
     //  - Dış kahverengi O-ring: iç teflon doğrulandıktan sonra piston bırakılıp (≥ 0,8 sn işlenmeden) yeniden
-    //    alınmalı ve toplam 1,5 sn işlenmeli; bırakma görülmezse iç teflondan 8 sn sonra 5 sn işleme yeter.
+    //    alınmalı ve toplam 2,5 sn işlenmeli; bırakma görülmezse iç teflondan 8 sn sonra 5 sn işleme yeter.
     // Kanıt hands_* olarak verilir: yalnız hareket kanıtı sıra uyarısı doğurmaz.
     teflon(hi, t, srcW) {
       const r = this.teflonCore(hi, t, srcW), out = {inner_green: r.inner_green, outer_green: r.outer_green};
@@ -103,11 +104,11 @@
       if (this.movAl === null) { this.orStart = null; return out; }
       // Öğrenme bittikten sonraki ilk 2 sn sayılmaz: çevrim başında piston ve yedek parçalar masaya bırakılıyor (14_33 1–4 sn).
       this.orStart ??= t; if (t - this.orStart < 2) return out;
-      if (!this.ibDone && !this.inDone) { if (handled) this.hIn = (this.hIn || 0) + dt; if (this.hIn >= 2) { this.ibDone = true; this.ibAt = t; } }
+      if (!this.ibDone && !this.inDone) { if (handled) this.hIn = (this.hIn || 0) + dt; if (this.hIn >= 3.5) { this.ibDone = true; this.ibAt = t; } }
       if (this.inFirst !== undefined && !this.obDone) {
         if (!handled) { this.gap = (this.gap || 0) + dt; if (this.gap >= .8) this.gapSeen = true; } else this.gap = 0;
         if (handled) { this.hAll = (this.hAll || 0) + dt; if (this.gapSeen) this.hOut = (this.hOut || 0) + dt; }
-        if (t - this.inFirst >= 3 && (this.hOut >= 1.5 || (t - this.inFirst >= 8 && this.hAll >= 5))) { this.obDone = true; this.obAt = t; }
+        if (t - this.inFirst >= 3 && (this.hOut >= 2.5 || (t - this.inFirst >= 8 && this.hAll >= 5))) { this.obDone = true; this.obAt = t; }
       }
       if (this.ibDone && t - this.ibAt < 1.2) { out.inner_black = .9; out.hands_inner_black = 1; }
       if (this.obDone && t - this.obAt < 1.2) { out.outer_black = .9; out.hands_outer_black = 1; }
