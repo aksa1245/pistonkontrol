@@ -187,3 +187,29 @@ Sonuç (0,1 sn adım):
 - İç O-ring 6,3–6,5. saniyede onaylanıyor (anlatım: 6–10).
 - Gerçek programda 14_33 8/8 oldu; yeni piston kendiliğinden başladı.
 - Sonraki iş: O-ringi parça olarak tanımak (halka/elips şekli). 110 fotoğraf adımlara ayrıldı: 008–016 siyah O-ring, 044–055 kahverengi.
+
+## Üstten kamera: odak, ölçek, O-ring süreleri (2026-12-22.4 – 22.6)
+- **Yeşil odak karesi eldeki pistonda** (kullanıcı defalarca söyledi: "odak hep eldeki pistonda; renge değil şekle bak, masa düz, piston yuvarlak").
+  - `ust.js pistonFind`: 5 Hz, yarım boyutlu görüntüde Hough dairesi (yarıçap = aparat yuvasının 0,75–1,35 katı).
+  - Bir dairenin piston sayılması için: halkası metal, ortası koyu delik, içinde hareket eden metal (yakında ≥ %8; ilk bulmada ve uzak geçişte ≥ %15). Son 10 sn'de aynı yerde sık görülen daireler sabit sayılır: tepsi yuvarlağı, tutucular, matta duran pistonlar.
+  - Piston 2 sn görülmezse kare gizlenir. Piston aparata girince kare aparattaki pistona geçer, aparat boşalınca sıfırlanır.
+  - `engine.js`: üstten kamerada kare yalnız ust.js'ten gelir.
+  - `app.js`: tam çözünürlüklü kare, piston aparata girene kadar gönderilir.
+- **Kamera yeri ve uzaklığı değişebilir.**
+  - Yuva 20–110 px aralığında aranır. Önce alt ortada, 3 sn bulunamazsa görüntünün alt %75'inde.
+  - Yeni yer ancak profil "APARAT" okununca kilitlenir.
+  - Ölçek `k = r/37`, ±%30 ölü bant ve yapışkan: kilitlenince sabit kalır, yalnız 10 ardışık farklı ölçümde değişir. Aynı kamerada r 34–43 oynuyor; ölü bant olmayınca 14_34 ve 14_35 3/8'e düşüyordu.
+  - Denendi: 1,4 kat yakın, 0,7 kat uzak, kaymış, eğik.
+- **O-ring onayları.**
+  - İç O-ring: 3,5 sn işleme.
+  - Dış O-ring: iç teflondan en az 3 sn sonra 1,5 sn güçlü takma hareketi (hareketli metal ≥ 25000). Yedek kural: 14 sn ve 10 sn tutuş.
+  - Ölçülen: 14_31 24 sn, 14_33 23,2 sn (kullanıcının anlatımında takma 23–29 sn).
+  - **Sınır:** O-ring görülmüyor, yalnız hareket görülüyor; O-ring atlanıp teflon takılırsa uyarı gelmeyebilir. "Atlanmış O-ring" videosu gerekli.
+- **Diğer değişiklikler.**
+  - Ekranda büyük uyarı varsayılan kapalı (`pk-flash2`); ışık kulesi kullanılacak.
+  - `sunucu.ps1` program açıkken bilgisayarı ve ekranı uyutmaz (`SetThreadExecutionState`).
+- **Açık kalanlar** (denetim ajanı):
+  - Görüntü 4 sn kesilirse kayıt kendiliğinden biter.
+  - Adım kaçarsa sonraki piston kendiliğinden başlamaz.
+  - Siyah eldiven gerçek videoyla denenmedi.
+  - Kamera kimliği değişirse ada göre eşleme yapılmıyor.

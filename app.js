@@ -57,8 +57,10 @@ function lamp(state){
   lampNow=state;fetch("/isik/"+state,{method:"POST"}).catch(()=>{});
 }
 let flashTimer=null;
-try{$('flash').checked=localStorage.getItem('pk-flash')!=='0'}catch{}
-$('flash').onchange=()=>{try{localStorage.setItem('pk-flash',$('flash').checked?'1':'0')}catch{}};
+// Ekran uyarısı varsayılan kapalı (kullanıcı 22.12.2026: "ekrana uyarı işareti gelmesin, yeşil ve kırmızı ışık USB ile takılacak").
+// Uyarı ışık kulesine, olay kaydına ve CSV'ye gider; Ayarlar'dan yeniden açılabilir (yeni anahtar: eski açık tercih taşınmaz).
+try{$('flash').checked=localStorage.getItem('pk-flash2')==='1'}catch{$('flash').checked=false}
+$('flash').onchange=()=>{try{localStorage.setItem('pk-flash2',$('flash').checked?'1':'0')}catch{}};
 function flashStop(){clearTimeout(flashTimer);$('flashOv').hidden=true}
 function flashAlarm(msg){
   if(!$('flash').checked)return;
@@ -99,7 +101,7 @@ function signal(){
   if(performance.now()-lastBeep<2000&&lastBeep)return;
   lastBeep=performance.now();
   try{navigator.vibrate?.([200,120,200])}catch{}
-  if(!ac){warn('Ses başlatılamadı. Ekrandaki alarmı takip edin.');return}
+  if(!ac){warn('Ses başlatılamadı. Işık kulesini ve ekrandaki adım listesini takip edin.');return}
   const play=()=>{
     // Yumuşak üç notalı zil (kullanıcı isteği: eski sert kare dalga bip sinir bozucuydu).
     [988,784,988].forEach((freq,i)=>{
@@ -196,17 +198,18 @@ function render(){
     $('steps').append(row);$('progress').append(text('i','',cl));
   });
   const alarms=seq.events.filter(e=>e.kind==='alarm');
-  stage.classList.toggle('alert',!!alarms.length);
+  // Kullanıcı (22.12.2026): uyarı ekranda gösterilmez, yalnız ışık kulesi ve sesle; kırmızı kenar yalnız ekran uyarısı açıkken.
+  stage.classList.toggle('alert',!!alarms.length&&$('flash').checked);
   if(alarms.length>alertCount){signal();flashAlarm(alarms[alarms.length-1].message);if(source)lamp("kirmizi");alertCount=alarms.length}
   if(sim){
-    status('alarm','Deneme alarmı · Sağa dönüş eksik','Örnek senaryoda kol yalnızca sola çevrildi. Bu bir kamera sonucu değildir.');
+    status('alarm','Deneme uyarısı · Sağa dönüş eksik','Örnek senaryoda kol yalnızca sola çevrildi. Bu bir kamera sonucu değildir.');
   }else if(alarms.length){
     const last=alarms[alarms.length-1];
     const reason=seq.flags.has('no_tool')?'Aparat kullanımı doğrulanamadı. '+(found<4&&seq.mode==='full'?'Halka adımlarını da kontrol edin.':'Pistonun aparata yerleşmesini ve iki yönde dönüşü kontrol edin.'):last.message;
     status('alarm','Operasyonu kontrol et',reason);
     if(source){$('tag').textContent='Operasyonu kontrol et'+(seq.flags.has('slow')?' · Düşük hız':'')}
   }else if(!todo.length)status('review','Adımlar gözlendi','Parça adedi ve tam oturma için fiziksel kontrol yapın.');
-  else if(source)status('','Sıradaki · '+(todo[0]==='cw'?'Sağa ve sola dönüş':LABEL[todo[0]]),'Parçayı pistona yaklaştırıp kameraya gösterin. İşlem bittiğinde çevrimi bitirin.');
+  else if(source)status('','Sıradaki · '+(todo[0]==='cw'?'Sağa ve sola dönüş':LABEL[todo[0]]),seq.mode==='top'?'Montaja devam edin; adımlar kendiliğinden onaylanır, 8 adım bitince yeni piston kendiliğinden başlar.':'Parçayı pistona yaklaştırıp kameraya gösterin. İşlem bittiğinde çevrimi bitirin.');
   else status('','İlk adım · '+LABEL[todo[0]],seq.mode==='fixture'?'Pistonu aparata yerleştirip kolun iki yöndeki hareketini net gösterin.':'');
   $('log').replaceChildren();$('history').hidden=!seq.events.length&&!results.length;
   for(const e of [...seq.events].reverse()){
@@ -606,14 +609,16 @@ function grab(){
     c.drawImage(feed,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);measure(t);
     findFaces();
     const rgba=c.getImageData(0,0,w,h).data.buffer;
-    // Üstten kamerada teflonlar 624 px karede kayboluyor (ince bant): teflon adımı beklenirken matın bulunduğu bölge
-    // (genişliğin %30–80'i, yüksekliğin üst %85'i) kameranın kendi çözünürlüğünde ayrıca gönderilir. Kayda girmez.
+    // Üstten kamerada teflonlar 624 px karede kayboluyor (ince bant): teflon ve O-ring adımları beklenirken
+    // (görüntünün tamamı: kamera yeri değişebilir, kullanıcı 22.12.2026; sabit şeyler ust.js sabitlik haritasıyla elenir)
+    // kameranın kendi çözünürlüğünde ayrıca gönderilir. Kayda girmez.
     let hi=null;
-    if($('view').value==='ust'&&seq.remaining().some(k=>k==='inner_green'||k==='outer_green')){
-      const hx=Math.round(sw*.3),hw=Math.round(sw*.5),hh=Math.round(sh*.85);
+    // Piston aparata girene kadar gönderilir: yeşil odak karesi eldeki pistonu bu görüntüyle izler (kullanıcı 22.12.2026).
+    if($('view').value==='ust'&&seq.remaining().some(k=>k==='inner_green'||k==='outer_green'||k==='loaded')){
+      const hx=0,hw=Math.round(sw),hh=Math.round(sh);
       if(hiCanvas.width!==hw||hiCanvas.height!==hh){hiCanvas.width=hw;hiCanvas.height=hh}
       hc.drawImage(feed,(vw-sw)/2+hx,(vh-sh)/2,hw,hh,0,0,hw,hh);
-      hi={w:hw,h:hh,ox:hx,oy:0,nat:Math.round(sw),cam:vw,data:hc.getImageData(0,0,hw,hh).data.buffer};
+      hi={w:hw,h:hh,ox:hx,oy:0,nat:Math.round(sw),ar:sh/sw,cam:vw,data:hc.getImageData(0,0,hw,hh).data.buffer};
     }
     processing=true;worker.postMessage({kind:'frame',id:run,t,w,h,rgba,hi,rings:seq.remaining().some(k=>MODES.rings.includes(k))},hi?[rgba,hi.data]:[rgba]);
   }catch{finish('Görüntü kesildi','Kamera karesi alınamadı.')}

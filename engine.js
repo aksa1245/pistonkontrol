@@ -140,7 +140,8 @@ onmessage=({data:d})=>{
     const tool=['base','loaded','cap','cw','ccw'].some(k=>b[k]>=.65);
     const part=['piston','inner_black','outer_black','inner_green','outer_green'].some(k=>a[k]>=.65);
     // Yeşil çerçeve izlenen pistondadır; piston yoksa aparat kutusu.
-    const box=a.box||(tool?b.box:part?a.box:null);
+    // Üstten kamerada kare yalnız ust.js'ten gelir: eldeki piston, piston aparata girince aparattaki piston (kullanıcı 22.12.2026).
+    const box=ust?(b.box||null):a.box||(tool?b.box:part?a.box:null);
     const scores={...lastContext,...a,...b};delete scores.box;
     postMessage({kind:'result',id,t,scores,box,blocked,frozen,ms:Math.round((performance.now()-t0)*10)/10});
   } catch(e){

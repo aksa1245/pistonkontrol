@@ -68,6 +68,12 @@ try { $l.Start() } catch {
   Set-Content -LiteralPath $HataDosyasi -Encoding UTF8 -Value $_.Exception.Message
   exit 1
 }
+# Uyku önleme (kullanıcı 22.12.2026: "bilgisayar uyku moduna girmesin"): program açık olduğu sürece bilgisayar uyumaz,
+# ekran kararmaz. Windows ayarı değiştirilmez; program kapanınca eski hâline döner.
+try {
+  Add-Type -Namespace PK -Name Guc -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+  [void][PK.Guc]::SetThreadExecutionState([uint32]'0x80000003')   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
+} catch {}
 while ($l.IsListening) {
   try { $ctx = $l.GetContext() } catch { break }
   $kapat = $false

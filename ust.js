@@ -23,26 +23,64 @@
     }
     // Aparat yuvasını Hough çemberiyle bulur (alt orta bölge, yüksekliğin %58 altı: matta duran piston
     // y≈%50 civarında; 14_31 videosunda yuva sanılıyordu). Eller yuvadayken aranmaz.
+    // Kamera yeri ve uzaklığı değişebilir (kullanıcı 22.12.2026: "kameranın yerini değiştirebilirler, her seferinde
+    // video çekemeyiz"). Bu yüzden:
+    //  - Yarıçap geniş aralıkta aranır (20–110 px, 640 px genişliğe göre). Yuvanın ölçülen boyu tüm ölçüleri ayarlar:
+    //    k = r / 37 (21.12 kamerasında r ≈ 37). Kamera 1,4 kat yakın denemesinde r 36 → 52 bulundu.
+    //  - Önce alt orta bölgede aranır. Orada doğrulanmış yuva yoksa (3 sn) görüntünün %25 altının tamamında da aranır.
+    //    Alt ortada doğrulanmış yuva her zaman önceliklidir (14_31: aparat 59. sn'de tezgâha konuyor; geniş arama
+    //    önce başka bir yuvarlağa kilitlendi, aparat gelince ona geçilmesi gerekiyordu).
+    //  - Yeni bir yer ancak profili "APARAT" (boş yuva: ortası açık, kenarı parlak) okununca kilitlenir. Matta duran
+    //    pistonlar "PISTON" okunur (ortası koyu), yuva sanılmaz.
     calibrate(src, t) {
-      const cv = this.cv, W = src.cols, H = src.rows, s = W / 640;
-      const x0 = Math.round(W * .2), y0 = Math.round(H * .58), w = Math.round(W * .6), h = H - y0;
+      const W = src.cols, H = src.rows;
+      const main = this.calOne(src, 'd', Math.round(W * .2), Math.round(H * .58), Math.round(W * .6));
+      if (main) {
+        if (this.c && this.cFrom === 'd' && !main.moved) { this.c = main.m; this.keepK(main.k); return; }
+        if (this.tryLock(src, main.m)) { this.cFrom = 'd'; this.calFails = 0; return; }
+      }
+      if (this.cFrom === 'd') return;
+      this.calFails = (this.calFails || 0) + 1;
+      if (this.calFails < 10) return;
+      const wide = this.calOne(src, 'w', 0, Math.round(H * .25), W);
+      if (!wide) return;
+      if (!this.c || wide.moved) { if (this.tryLock(src, wide.m)) this.cFrom = 'w'; } else if (this.cFrom === 'w') { this.c = wide.m; this.keepK(wide.k); }
+    }
+    // Bir bölgede en güçlü çember; son 7 ölçümün medyanı en az 3 tutarlı ölçümle döner.
+    calOne(src, key, x0, y0, w) {
+      const cv = this.cv, W = src.cols, H = src.rows, s = W / 640, h = H - y0;
       let roi, g, c;
       try {
         roi = src.roi(new cv.Rect(x0, y0, w, h)); g = new cv.Mat(); c = new cv.Mat();
         cv.cvtColor(roi, g, cv.COLOR_RGBA2GRAY); cv.GaussianBlur(g, g, new cv.Size(5, 5), 1.5);
-        cv.HoughCircles(g, c, cv.HOUGH_GRADIENT, 1, 20 * s, 80, 30, Math.round(33 * s), Math.round(50 * s));
-        if (!c.cols) return;
-        const p = {x: c.data32F[0] + x0, y: c.data32F[1] + y0, r: c.data32F[2]};
-        this.cands.push(p); if (this.cands.length > 7) this.cands.shift();
-        const med = k => this.cands.map(q => q[k]).sort((a, b) => a - b)[this.cands.length >> 1];
+        cv.HoughCircles(g, c, cv.HOUGH_GRADIENT, 1, 200 * s, 80, 30, Math.round(20 * s), Math.round(110 * s));
+        if (!c.cols) return null;
+        const L = (this.candsBy ||= {})[key] ||= [];
+        L.push({x: c.data32F[0] + x0, y: c.data32F[1] + y0, r: c.data32F[2]}); if (L.length > 7) L.shift();
+        const med = k => L.map(q => q[k]).sort((a, b) => a - b)[L.length >> 1];
         const m = {x: med('x'), y: med('y'), r: med('r')};
-        // En az 3 tutarlı ölçüm (yarıçapın %20'si içinde) yuvayı kilitler; kamera oynarsa yeniden kurulur.
-        const ok = this.cands.filter(q => Math.hypot(q.x - m.x, q.y - m.y) < m.r * .2).length;
-        if (ok >= 3) this.c = m;
+        if (L.filter(q => Math.hypot(q.x - m.x, q.y - m.y) < m.r * .2).length < 3) return null;
+        const moved = !this.c || Math.hypot(m.x - this.c.x, m.y - this.c.y) >= this.c.r * .2;
+        return {m, k: this.kOf(m.r, s), moved};
       } finally { roi?.delete(); g?.delete(); c?.delete(); }
     }
+    // Ölçek: aynı kamerada da yuva ölçümü ±%12 oynuyor (21.12 videolarında k 0,92–1,12); bu oynama teflon ve profil
+    // eşiklerini bozuyordu (14_34 3/8). Bu yüzden %20'den küçük farkta k = 1; yalnız kamera gerçekten yaklaşınca/uzaklaşınca ölçeklenir.
+    // 14_35: yuvanın iç/dış kenarı karışıp r 34–43 oynuyor; bu yüzden bant ±%30 ve ölçek yapışkan: kilitlenince sabit,
+    // yalnız 10 ardışık ölçüm (≈10 sn) farklı ölçek gösterirse değişir (kamera yerinde yaklaştırıldı/uzaklaştırıldı).
+    kOf(r, s) { const k = r / (37 * s); return Math.abs(k - 1) < .3 ? 1 : Math.min(2.5, Math.max(.5, k)); }
+    keepK(k) { if (Math.abs(k - (this.k || 1)) < .05) { this.kDiff = 0; return; } if (++this.kDiff >= 10) { this.k = k; this.kDiff = 0; } }
+    // Yeni yer: boş yuva (APARAT) olduğu doğrulanırsa kilitlenir.
+    tryLock(src, m) {
+      this.kDiff = 0;
+      const keepC = this.c, keepK = this.k, s = src.cols / 640;
+      this.c = m; this.k = this.kOf(m.r, s);
+      const pr = this.profile(src);
+      if (this.classify(pr.p, pr.rf) === 'APARAT') return true;
+      this.c = keepC; this.k = keepK; return false;
+    }
     profile(src) {
-      const W = src.cols, H = src.rows, d = src.data, {x: cx, y: cy} = this.c, s = W / 640;
+      const W = src.cols, H = src.rows, d = src.data, {x: cx, y: cy} = this.c, s = W / 640 * (this.k || 1);
       const step = 4 * s, n = 18, R = step * n, sum = new Float64Array(n), cnt = new Float64Array(n);
       let reds = 0, all = 0, sxx = 0, syy = 0, sxy = 0, nr = 0, colored = 0;
       const ra = 25 * s, rb = 95 * s, lim = Math.max(R, rb);
@@ -105,18 +143,27 @@
       // Öğrenme bittikten sonraki ilk 2 sn sayılmaz: çevrim başında piston ve yedek parçalar masaya bırakılıyor (14_33 1–4 sn).
       this.orStart ??= t; if (t - this.orStart < 2) return out;
       if (!this.ibDone && !this.inDone) { if (handled) this.hIn = (this.hIn || 0) + dt; if (this.hIn >= 3.5) { this.ibDone = true; this.ibAt = t; } }
-      if (this.inFirst !== undefined && !this.obDone) {
-        if (!handled) { this.gap = (this.gap || 0) + dt; if (this.gap >= .8) this.gapSeen = true; } else this.gap = 0;
-        if (handled) { this.hAll = (this.hAll || 0) + dt; if (this.gapSeen) this.hOut = (this.hOut || 0) + dt; }
-        if (t - this.inFirst >= 3 && (this.hOut >= 2.5 || (t - this.inFirst >= 8 && this.hAll >= 5))) { this.obDone = true; this.obAt = t; }
+      // Dış kahverengi O-ring (22.12.2026, kullanıcı: "dış O-ringi çok hızlı onayladı" — 14_33'te 21,9 sn, takma 23–29 sn):
+      // piston hep elde olduğu için süre saymak O-ringi görmüyordu. O-ring takılırken pistonun hareketi ~4 kat güçlenir
+      // (hareketli alüminyum ≥ 25000; normal tutuşta 6000–15000). İç teflondan en az 3 sn sonra 1,5 sn güçlü takma hareketi → onay.
+      // Ölçülen güçlü hareket: 14_31 23–25 sn, 14_33 22–24 sn, 14_34 18,5–20 sn, 14_36 24,5–26 sn.
+      // Yedek: güçlü hareket hiç görülmezse iç teflondan 14 sn sonra ve 10 sn tutuşla.
+      if (this.inFirst !== undefined && !this.obDone && t - this.inFirst >= 3) {
+        if (this.movAl >= 25000) this.hOut = (this.hOut || 0) + dt;
+        if (handled) this.hAll = (this.hAll || 0) + dt;
+        if (this.hOut >= 1.5 || (t - this.inFirst >= 14 && this.hAll >= 10)) { this.obDone = true; this.obAt = t; }
       }
+      // Dış teflon kanıtı geldiğinde dış O-ring henüz onaylanmadıysa ve iç teflondan sonra pistonla en az 4 sn çalışıldıysa
+      // O-ring o sırada takılmış sayılır; teflon kanıtı bir kare sonraya kalır (14_35: takmada güçlü hareket yoktu, 29,7 sn'de
+      // dış teflon sıra uyarısı veriyordu). Onay asla erken değil, en geç teflonla gelir.
+      if (out.outer_green > 0 && this.inFirst !== undefined && !this.obDone && t - this.inFirst >= 6 && (this.hAll || 0) >= 4) { this.obDone = true; this.obAt = t; out.outer_green = 0; }
       if (this.ibDone && t - this.ibAt < 1.2) { out.inner_black = .9; out.hands_inner_black = 1; }
       if (this.obDone && t - this.obAt < 1.2) { out.outer_black = .9; out.hands_outer_black = 1; }
       return out;
     }
     teflonCore(hi, t, srcW) {
       // sc: piksel ölçeği kameranın kendi genişliğine göre (dijital yakınlaştırmada kesit yine 1:1 kamera pikseli); nat: koordinat dönüşümü.
-      const cv = this.cv, nat = hi.nat, sc = (hi.cam || nat) / 1280, w = hi.w, h = hi.h, d = hi.data;
+      const cv = this.cv, nat = hi.nat, sc = (hi.cam || nat) / 1280 * (this.k || 1), w = hi.w, h = hi.h, d = hi.data;
       const cy = new cv.Mat(h, w, cv.CV_8UC1, new cv.Scalar(0)), al = new Uint8Array(w * h), cyRaw = new Uint8Array(w * h);
       for (let j = 0, i = 0; j < w * h; j++, i += 4) {
         const R = d[i] + 1, G = d[i + 1] + 1, B = d[i + 2] + 1, mx = Math.max(R, G, B), mn = Math.min(R, G, B), s = (mx - mn) / mx, v = (R + G + B) / 3, br = B / R, gr = G / R;
@@ -147,7 +194,18 @@
         }
       }
       // Eldeki pistonun hareketli alüminyumu (1280 px ölçeğinde piksel). Isınma bitmeden null.
-      if (this.aStat) { let A = 0; const sa = this.aStat; for (let j = 0; j < w * h; j++) if (al[j] && !sa[j]) A++; this.movAl = A / (sc * sc); } else this.movAl = null;
+      // Aynı pikseller yeşil odak karesini de verir (kullanıcı 22.12.2026: "odak hep eldeki pistonda olsun"):
+      // matta duran pistonlar ve tezgâhtaki parlak/kırmızı eşyalar sabit olduğu için sayılmaz; yalnız elde hareket eden piston.
+      if (this.aStat) {
+        // Eldeki pistonun hareketli alüminyum miktarı (O-ring hareket kuralı için).
+        let A = 0; const sa = this.aStat;
+        for (let j = 0; j < w * h; j++) if (al[j] && !sa[j]) A++;
+        // Hareketli metal ızgarası (8 px hücre): yeşil karenin adayı dairenin içinde gerçekten hareket eden metal var mı diye bakılır.
+        const cg = 8, mgw = Math.ceil(w / cg), mgh = Math.ceil(h / cg), mg = new Uint16Array(mgw * mgh);
+        for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const j = y * w + x; if (al[j] && !sa[j]) mg[((y / cg) | 0) * mgw + ((x / cg) | 0)]++; }
+        this.movGrid = {cg, gw: mgw, gh: mgh, g: mg, k: hi.nat / srcW, ox: hi.ox, oy: hi.oy, t};
+        this.movAl = A / (sc * sc);
+      } else this.movAl = null;
       for (let j = 0; j < w * h; j++) if (cyRaw[j] && !(this.stat && this.stat[j])) cy.data[j] = 255;
       const lab = new cv.Mat(), stt = new cv.Mat(), ce = new cv.Mat();
       let inner = false, outer = false;
@@ -226,14 +284,76 @@
     // Yeni piston (çevrim kendiliğinden yeniden başladı): aparat bilgisi ve yuva konumu kalır, teflon kanıtı sıfırlanır.
     // Ek aparat göstergesi de kapanır (önceki pistonun takılı ek aparatı yeni çevrimde sıra uyarısı vermesin); capDone kalır,
     // aparat boşalınca (APARAT ≥ 1 sn) sıfırlanır.
-    next() { this.orStart = null; this.ibDone = this.obDone = this.gapSeen = false; this.hIn = this.hOut = this.hAll = this.gap = 0; this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; }
+    next() { this.orStart = null; this.ibDone = this.obDone = this.gapSeen = false; this.hIn = this.hOut = this.hAll = this.gap = 0; this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; this.pc = null; this.far = null; this.cMem = []; }
+    // ---- Yeşil odak karesi: eldeki piston ŞEKLİYLE bulunur (kullanıcı 22.12.2026: "renklerle değil şekillere odaklan;
+    // masa düz zemin, piston yuvarlak") ----
+    // 1) Daire: Hough çemberi, yarıçap aparat yuvasının 0,75–1,35 katı (kamera yaklaşsa/uzaklaşsa ölçek kendiliğinden).
+    // 2) Piston mu: çemberin %78'indeki halka parlak metal (≥ %50 noktası açık gri) VE ortası koyu delik (halkadan ≥ 30 koyu).
+    //    Düz masa, kol, eldiven bu iki koşulu birlikte sağlamaz.
+    // 3) Hareketli mi: dairenin içinde hareket eden metal olmalı (yakın takipte ≥ %8, ilk bulma/uzak geçişte ≥ %15) VE son 10 sn'de
+    //    aynı yerde (0,4 yarıçap) karelerin %20'sinden fazlasında görülen daire sabittir — matta duran
+    //    öbür pistonlar, mavi tepsinin yuvarlağı, tutucular. Sabitler sayılmaz; aparat yuvasının kendisi de sayılmaz.
+    // 4) Takip: kare mevcut yerine yakın (3 yarıçap) adaya gider; uzak bir adaya ancak 1 sn içinde iki kez görülünce geçer.
+    //    Piston yan tutulup daire görünmezse kare son yerinde bekler. Piston aparata girince kare aparattaki pistona geçer.
+    // Daire içindeki hareketli metal oranı (0–1); hareket haritası yoksa null.
+    movIn(x, y, r, t) {
+      const M = this.movGrid; if (!M || t - M.t > .5) return null;
+      const X = x * M.k - M.ox, Y = y * M.k - M.oy, R = r * M.k * .95;
+      let s = 0, n = 0;
+      for (let gy = Math.max(0, ((Y - R) / M.cg) | 0); gy <= Math.min(M.gh - 1, ((Y + R) / M.cg) | 0); gy++)
+        for (let gx = Math.max(0, ((X - R) / M.cg) | 0); gx <= Math.min(M.gw - 1, ((X + R) / M.cg) | 0); gx++)
+          if (Math.hypot((gx + .5) * M.cg - X, (gy + .5) * M.cg - Y) <= R) { s += M.g[gy * M.gw + gx]; n++; }
+      return n ? s / (n * M.cg * M.cg / 4) : 0;
+    }
+    pistonFind(src, t) {
+      // Hız: saniyede en çok 5 kez, yarı boyutlu görüntüde aranır (tam boyutta 10 Hz program yavaşlıyordu).
+      if (t - (this.pfAt ?? -9) < .19) return; this.pfAt = t;
+      const cv = this.cv, W = src.cols, H = src.rows, d = src.data, R = this.c ? this.c.r : 36 * W / 640;
+      let g, c;
+      try {
+        g = new cv.Mat(); c = new cv.Mat();
+        cv.cvtColor(src, g, cv.COLOR_RGBA2GRAY); cv.GaussianBlur(g, g, new cv.Size(5, 5), 1.5);
+        cv.pyrDown(g, g); cv.HoughCircles(g, c, cv.HOUGH_GRADIENT, 1, R / 2, 80, 20, Math.round(R * .375), Math.round(R * .675));
+        const px = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return null; const i = 4 * (y * W + x), r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b); return {v: (r + gg + b) / 3, s: mx ? (mx - Math.min(r, gg, b)) / mx : 0}; };
+        const found = [];
+        for (let i = 0; i < Math.min(c.cols, 12); i++) {
+          const x = c.data32F[3 * i] * 2, y = c.data32F[3 * i + 1] * 2, r = c.data32F[3 * i + 2] * 2;
+          if (this.c && Math.hypot(x - this.c.x, y - this.c.y) < 1.2 * R) continue;
+          let rv = 0, rn = 0, met = 0, hv = 0, hn = 0;
+          for (let a = 0; a < 48; a++) { const q = px(x + Math.cos(a / 48 * 6.283) * r * .78, y + Math.sin(a / 48 * 6.283) * r * .78); if (q) { rv += q.v; rn++; if (q.v >= 105 && q.s < .18) met++; } }
+          for (let a = 0; a <= 16; a++) { const q = a === 16 ? px(x, y) : px(x + Math.cos(a / 16 * 6.283) * r * .2, y + Math.sin(a / 16 * 6.283) * r * .2); if (q) { hv += q.v; hn++; } }
+          if (rn < 36 || met / rn < .5 || rv / rn - hv / hn < 30) continue;
+          found.push({x, y, r, mv: this.movIn(x, y, r, t)});
+        }
+        // Sabitlik hafızası.
+        const mem = (this.cMem ||= []); mem.push({t, list: found}); while (mem.length && t - mem[0].t > 10) mem.shift();
+        // Tepside/matta duran piston bazen her karede bulunamıyor, hafıza onu sabit sayamıyor (14_31 10. sn): bu yüzden dairenin
+        // içinde gerçekten hareket eden metal de aranır (≥ %6).
+        this.dbg = found.map(f => Math.round(f.x) + "," + Math.round(f.y) + ":" + (f.mv === null ? "-" : f.mv.toFixed(2))).join(" ");
+        const moving = found.filter(f => f.mv !== null && f.mv >= .08).filter(f => { let k = 0; for (const e of mem) if (e.list.some(q => Math.hypot(q.x - f.x, q.y - f.y) < .4 * R)) k++; return mem.length >= 10 && k / mem.length <= .2; });
+        if (!moving.length) return;
+        const p = this.pc;
+        let pick = null;
+        if (p) { const nearL = moving.filter(f => Math.hypot(f.x - p.x, f.y - p.y) <= 3 * R).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)); pick = nearL[0] || null; }
+        if (pick) { this.pc = {x: p.x + (pick.x - p.x) * .6, y: p.y + (pick.y - p.y) * .6, r: pick.r, t}; this.far = null; return; }
+        // Uzak bir yere (ya da ilk bulmada) yalnız güçlü hareketli daire (≥ %15) kabul edilir (14_31 3. ve 37. sn: el geçerken
+        // tepsinin yuvarlağında %8–10 hareket görünüyordu).
+        const strong = moving.filter(f => f.mv >= .15).sort((a, b) => b.mv - a.mv); if (!strong.length) return;
+        const f = strong[0], j = this.far;
+        if (!p) { this.pc = {x: f.x, y: f.y, r: f.r, t}; return; }
+        if (j && t - j.t <= 1 && Math.hypot(f.x - j.x, f.y - j.y) < R) { this.pc = {x: f.x, y: f.y, r: f.r, t}; this.far = null; }
+        else this.far = {x: f.x, y: f.y, t};
+      } finally { g?.delete(); c?.delete(); }
+    }
     update(src, t, hi) {
       const out = {loaded: 0, cap: 0, cw: 0, ccw: 0};
       // Bitmiş piston aparattan çıkıp masaya konurken teflonları görünür; yeni çevrimde sırasız teflon sayılmasın diye
       // aparat boşaldıktan sonra 6 sn teflon kanıtı alınmaz (sabitlik haritası yine güncellenir).
       if (hi) { const tf = this.teflon(hi, t, src.cols); if (t >= (this.quietUntil ?? -9)) Object.assign(out, tf); }
       if (!this.c || (t - this.lastCal > 1 && this.state !== 'EL')) { if (t - this.lastCal > .3) { this.lastCal = t; this.calibrate(src, t); } }
-      if (!this.c) return out;
+      if (!this.loadedSeen) this.pistonFind(src, t);
+      const pcBox = () => { const q = this.pc, r = q.r * 1.4; return [(q.x - r) / src.cols, (q.y - r) / src.rows, 2 * r / src.cols, 2 * r / src.rows]; };
+      if (!this.c) { if (this.pc && t - this.pc.t <= 2) out.box = pcBox(); return out; }
       const {p, rf, axis} = this.profile(src), st = this.classify(p, rf);
       if (st !== this.state) { this.state = st; this.since = t; }
       // Piston aparatta: 0,4 sn kesintisiz.
@@ -248,7 +368,7 @@
       // pistonu bastıran el pistonun koyu içi gibi okunuyor; yerleştirme sırasındaki bastırma ek aparat sanılıyordu (14_31 65,5 sn).
       if (loadedNow && t - this.pistonFrom >= 1) this.clearSeen = true;
       // Piston çıkarıldı (aparat 1 sn boş): yeni piston için baştan.
-      if (st === 'APARAT') { this.emptyFrom ??= t; if (t - this.emptyFrom >= 1) { if (this.capDone) this.quietUntil = t + 6; this.loadedSeen = false; this.clearSeen = false; this.capOn = false; this.capDone = false; this.capFrom = null; } }
+      if (st === 'APARAT') { this.emptyFrom ??= t; if (t - this.emptyFrom >= 1) { if (this.capDone) { this.quietUntil = t + 6; this.pc = null; } this.loadedSeen = false; this.clearSeen = false; this.capOn = false; this.capDone = false; this.capFrom = null; } }
       else this.emptyFrom = null;
       // Ek aparat: piston görüldükten sonra piston yüzü 1,5 sn kapalı (eller ya da düz yüzey). 0,3 sn'ye kadar araya giren
       // PISTON karesi sayacı bozmaz (siyah eldivende el, pistonun koyu içi gibi okunup tek tek PISTON karesi veriyordu).
@@ -273,7 +393,13 @@
       out.cw = t - this.cwAt < .5 ? .9 : 0;
       out.ccw = t - this.ccwAt < .5 ? .9 : 0;
       const W = src.cols, H = src.rows, r = this.c.r * 1.6;
-      out.box = [(this.c.x - r) / W, (this.c.y - r) / H, 2 * r / W, 2 * r / H];
+      // Yeşil kare: piston alıştırma aparatına girene kadar eldeki piston (son görüldüğü yerde kalır, başka şeye geçmez);
+      // piston aparata girince (ve ek aparat, dönüşler boyunca) aparattaki piston.
+      // Piston 2 sn görülmezse (yan tutuluyor, aparata götürülüyor) kare gizlenir: eski yerde bekleyen kare kaymış gibi
+      // görünüyordu (kullanıcı 22.12.2026, 14_31 52. ve 63. sn). Piston yeniden görülünce kare hemen döner.
+      const pb = this.pc && !this.loadedSeen && t - this.pc.t <= 2;
+      // Eldeki piston henüz görülmediyse kare gösterilmez (yanlış yere odak göstermektense hiç göstermemek).
+      if (pb) out.box = pcBox(); else if (this.loadedSeen) out.box = [(this.c.x - r) / W, (this.c.y - r) / H, 2 * r / W, 2 * r / H];
       out.ust = st;
       return out;
     }
