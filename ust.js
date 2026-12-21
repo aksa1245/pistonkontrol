@@ -90,7 +90,30 @@
     //  4) Kalınlık: teflon kalın bant (≥ 7,5–8,5 px); çıplak pistonun delik pahı maviyi yansıtır ama ince çizgidir (6–6,6 px).
     //  5) İç teflon: alüminyum yayın dışında (delik kenarı). 14–15,6 sn'de bulundu, başka yerde yok.
     //  6) Aparat yuvası çevresi sayılmaz. 7) Süreklilik: 1,5 sn içinde en az 2 karede.
+    // O-ring adımları (kullanıcı kararı 22.12.2026: "ilk takma hareketinde okey verilebilir"). Üstten kamerada O-ring
+    // parça olarak ayırt edilemedi; operatörün eldeki pistonla çalıştığı süre ve sıra izlenir (hareketle doğrulama):
+    //  - İç siyah O-ring: iç teflondan önce eldeki (hareket eden) piston toplam 2 sn işlenmeli.
+    //  - Dış kahverengi O-ring: iç teflon doğrulandıktan sonra piston bırakılıp (≥ 0,8 sn işlenmeden) yeniden
+    //    alınmalı ve toplam 1,5 sn işlenmeli; bırakma görülmezse iç teflondan 8 sn sonra 5 sn işleme yeter.
+    // Kanıt hands_* olarak verilir: yalnız hareket kanıtı sıra uyarısı doğurmaz.
     teflon(hi, t, srcW) {
+      const r = this.teflonCore(hi, t, srcW), out = {inner_green: r.inner_green, outer_green: r.outer_green};
+      const dt = Math.min(.3, Math.max(0, t - (this.orT ?? t))); this.orT = t;
+      const handled = this.movAl !== null && this.movAl >= 4000;
+      if (this.movAl === null) { this.orStart = null; return out; }
+      // Öğrenme bittikten sonraki ilk 2 sn sayılmaz: çevrim başında piston ve yedek parçalar masaya bırakılıyor (14_33 1–4 sn).
+      this.orStart ??= t; if (t - this.orStart < 2) return out;
+      if (!this.ibDone && !this.inDone) { if (handled) this.hIn = (this.hIn || 0) + dt; if (this.hIn >= 2) { this.ibDone = true; this.ibAt = t; } }
+      if (this.inFirst !== undefined && !this.obDone) {
+        if (!handled) { this.gap = (this.gap || 0) + dt; if (this.gap >= .8) this.gapSeen = true; } else this.gap = 0;
+        if (handled) { this.hAll = (this.hAll || 0) + dt; if (this.gapSeen) this.hOut = (this.hOut || 0) + dt; }
+        if (t - this.inFirst >= 3 && (this.hOut >= 1.5 || (t - this.inFirst >= 8 && this.hAll >= 5))) { this.obDone = true; this.obAt = t; }
+      }
+      if (this.ibDone && t - this.ibAt < 1.2) { out.inner_black = .9; out.hands_inner_black = 1; }
+      if (this.obDone && t - this.obAt < 1.2) { out.outer_black = .9; out.hands_outer_black = 1; }
+      return out;
+    }
+    teflonCore(hi, t, srcW) {
       // sc: piksel ölçeği kameranın kendi genişliğine göre (dijital yakınlaştırmada kesit yine 1:1 kamera pikseli); nat: koordinat dönüşümü.
       const cv = this.cv, nat = hi.nat, sc = (hi.cam || nat) / 1280, w = hi.w, h = hi.h, d = hi.data;
       const cy = new cv.Mat(h, w, cv.CV_8UC1, new cv.Scalar(0)), al = new Uint8Array(w * h), cyRaw = new Uint8Array(w * h);
@@ -103,19 +126,27 @@
       // olan turkuaz sabittir (0,5 sn'lik öğrenme denendi: takılırken elde sabit tutulan iç teflonu da sabit saydı, 14_35/14_36'da
       // iç teflon kaçtı). Çevrim başında masaya yeni bırakılan teflonlara karşı aşağıdaki ön kanıt kuralı var.
       // Teflon adımı beklenmezken kesit gelmez; 2 sn'den eski anlıklarla (önceki çevrim) karar verilmez, öğrenme yeniden başlar.
-      if (!this.snaps || this.snapW !== w || this.snapH !== h || t - this.snapAt > 2) { this.snaps = []; this.snapW = w; this.snapH = h; this.snapAt = -9; this.stat = null; }
+      if (!this.snaps || this.snapW !== w || this.snapH !== h || t - this.snapAt > 2) { this.snaps = []; this.snapW = w; this.snapH = h; this.snapAt = -9; this.stat = null; this.aSnaps = []; this.aStat = null; }
       if (t - this.snapAt >= 1) {
         this.snapAt = t;
         const m = new Uint8Array(w * h), r = Math.max(1, Math.round(3 * sc));
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cyRaw[y * w + x])
           for (let dy = -r; dy <= r; dy++) { const Y = y + dy; if (Y < 0 || Y >= h) continue; for (let dx = -r; dx <= r; dx++) { const X = x + dx; if (X >= 0 && X < w) m[Y * w + X] = 1; } }
         this.snaps.push(m); if (this.snaps.length > 4) this.snaps.shift();
+        // Alüminyum anlıkları (O-ring hareket kuralı): masada duran pistonlar sabit, eldeki piston hareketli.
+        const ma = new Uint8Array(w * h), ra = Math.max(1, Math.round(4 * sc));
+        for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (al[y * w + x])
+          for (let dy = -ra; dy <= ra + 1; dy++) { const Y = y + dy; if (Y < 0 || Y >= h) continue; for (let dx = -ra; dx <= ra + 1; dx++) { const X = x + dx; if (X >= 0 && X < w) ma[Y * w + X] = 1; } }
+        (this.aSnaps ||= []).push(ma); if (this.aSnaps.length > 4) this.aSnaps.shift();
+        if (this.aSnaps.length >= 3) { const sa = new Uint8Array(w * h); for (let k = 0; k < sa.length; k++) { let c = 0; for (const q of this.aSnaps) c += q[k]; if (c >= 3) sa[k] = 1; } this.aStat = sa; }
         if (this.snaps.length >= 2) {
           const need = Math.min(3, this.snaps.length), st = new Uint8Array(w * h);
           for (let k = 0; k < st.length; k++) { let c = 0; for (const q of this.snaps) c += q[k]; if (c >= need) st[k] = 1; }
           this.stat = st;
         }
       }
+      // Eldeki pistonun hareketli alüminyumu (1280 px ölçeğinde piksel). Isınma bitmeden null.
+      if (this.aStat) { let A = 0; const sa = this.aStat; for (let j = 0; j < w * h; j++) if (al[j] && !sa[j]) A++; this.movAl = A / (sc * sc); } else this.movAl = null;
       for (let j = 0; j < w * h; j++) if (cyRaw[j] && !(this.stat && this.stat[j])) cy.data[j] = 255;
       const lab = new cv.Mat(), stt = new cv.Mat(), ce = new cv.Mat();
       let inner = false, outer = false;
@@ -194,7 +225,7 @@
     // Yeni piston (çevrim kendiliğinden yeniden başladı): aparat bilgisi ve yuva konumu kalır, teflon kanıtı sıfırlanır.
     // Ek aparat göstergesi de kapanır (önceki pistonun takılı ek aparatı yeni çevrimde sıra uyarısı vermesin); capDone kalır,
     // aparat boşalınca (APARAT ≥ 1 sn) sıfırlanır.
-    next() { this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; }
+    next() { this.orStart = null; this.ibDone = this.obDone = this.gapSeen = false; this.hIn = this.hOut = this.hAll = this.gap = 0; this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; }
     update(src, t, hi) {
       const out = {loaded: 0, cap: 0, cw: 0, ccw: 0};
       // Bitmiş piston aparattan çıkıp masaya konurken teflonları görünür; yeni çevrimde sırasız teflon sayılmasın diye

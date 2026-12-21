@@ -128,7 +128,7 @@ onmessage=({data:d})=>{
           }
         }
       }
-      if(ust){b=ust.update(src,t,d.hi?{...d.hi,data:new Uint8ClampedArray(d.hi.data)}:null);delete b.ust;for(const k of ['inner_green','outer_green'])if(k in b){a[k]=b[k];delete b[k]}}
+      if(ust){b=ust.update(src,t,d.hi?{...d.hi,data:new Uint8ClampedArray(d.hi.data)}:null);delete b.ust;for(const k of ['inner_green','outer_green','inner_black','outer_black','hands_inner_black','hands_outer_black'])if(k in b){a[k]=b[k];delete b[k]}}
       if(fixture)b=fixture.update(src,t);
       // Yeni aparat kuralı (seat.js) eski şablon eşleştirmesiyle birlikte çalışır; yüksek olan kullanılır.
       if(seat){

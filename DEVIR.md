@@ -167,3 +167,23 @@ Sonuç (5 video, 0,1 sn adım, "Teflon ve aparat"):
 Benzetim kırmızı pikselleri düz siyaha boyuyor; gerçek siyah eldivenle tekrar denenmeli.
 O-ringler üstten kamerada ayırt edilemiyor: siyah O-ring siyah matta, kahverengi O-ring mavi renk kaymasında.
 Araştırma ajanının önerisi: pistonun kutupsal açılımı, alüminyuma göre beyaz dengesi, masa envanteri. Sonraki iş.
+
+### O-ringler hareketle doğrulanıyor (2026-12-22.2)
+Kullanıcı kararı: O-ringler ilk takma hareketinde okey alabilir; hiçbir adım kontrol dışı kalmayacak.
+- Üstten kamerada O-ring parça olarak ayırt edilemedi. Fotoğraflarda görünüyor, videoda değil; denenen yöntemler: ince koyu çizgi, ince kahverengi çizgi, eldeki piston alanı.
+- "Üstten kamera (8 adım)" kapsamı. ust.js hareketli alüminyumu sayar: 3 anlıktan sabit alüminyum haritası çıkar, masadaki pistonlar dışlanır.
+- İç O-ring: öğrenmeden 2 sn sonra, iç teflondan önce eldeki piston toplam 2 sn işlenmeli.
+- Dış O-ring: iç teflonun ilk doğrulanmasından ≥ 3 sn sonra, bırakma (≥ 0,8 sn) + 1,5 sn işleme gerekir. Bırakma görülmezse iç teflondan 8 sn sonra 5 sn işleme yeter.
+- Kanıt hands_* olarak gider, sıra uyarısı doğurmaz. Ekranda "· hareketle", kayıtta "(hareketle doğrulandı)" yazılır.
+
+Sonuç (0,1 sn adım):
+
+| Eldiven | Sonuç |
+|---|---|
+| Kırmızı | 5/5 videoda 8/8, uyarı yok |
+| Yeşil benzetimi | 2/2 tam |
+| Siyah benzetimi | 14_31 tam; 14_33'te sağa dönüş kaçtı |
+
+- İç O-ring 6,3–6,5. saniyede onaylanıyor (anlatım: 6–10).
+- Gerçek programda 14_33 8/8 oldu; yeni piston kendiliğinden başladı.
+- Sonraki iş: O-ringi parça olarak tanımak (halka/elips şekli). 110 fotoğraf adımlara ayrıldı: 008–016 siyah O-ring, 044–055 kahverengi.

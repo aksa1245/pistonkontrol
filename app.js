@@ -186,12 +186,12 @@ function render(){
   $('count').textContent=found+' / '+seq.steps.length;
   $('steps').replaceChildren();$('progress').replaceChildren();
   seq.steps.forEach((k,i)=>{
-    if(k==='inner_black'||k==='loaded'||(k==='inner_green'&&seq.mode==='top'))$('steps').append(text('h3',k==='loaded'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
+    if(k==='inner_black'||k==='loaded')$('steps').append(text('h3',k==='loaded'?'ALIŞTIRMA APARATI':'HALKA MONTAJI'));
     const hit=k in seq.found,missing=!hit&&(seq.done||seq.skipped.has(k));
     const cl=hit?'ok':missing?'bad':todo[0]===k?'current':'';
     const row=text('div','','step '+cl),mark=text('i',i+1);
     if(hit||missing)mark.innerHTML=icon(hit?'done':'close');
-    row.append(mark,text('span',LABEL[k]),text('small',hit?stamp(seq.found[k]):missing?'Görülmedi':cl==='current'?'Sırada':'—'));
+    row.append(mark,text('span',LABEL[k]+(seq.mode==='top'&&(k==='inner_black'||k==='outer_black')?' · hareketle':'')),text('small',hit?stamp(seq.found[k]):missing?'Görülmedi':cl==='current'?'Sırada':'—'));
     if(canManual(k,todo)){const b=text('button','✓ Onayla','manual');b.type='button';b.dataset.key=k;b.title='Kamera göremediyse şifreyle onayla';row.append(b)}
     $('steps').append(row);$('progress').append(text('i','',cl));
   });
@@ -710,8 +710,8 @@ async function begin(file){
     feed.onerror=()=>finish('Akış sonu','Görüntü okunamadı.');
     feed.onended=()=>{if(processing)pendingEnd=true;else finish('Video sonu')};
     softRun=$('soft').checked;
-    if($('view').value==='ust'&&seq.mode!=='fixture'&&seq.mode!=='top')warn('Üstten kamerada O-ringler görülemiyor. Kapsamı "Teflon ve aparat" yapın.');
-    if($('view').value!=='ust'&&seq.mode==='top')warn('"Teflon ve aparat" kapsamı üstten kamera içindir. Ayarlardan kamera yerleşimini kontrol edin.');
+    if($('view').value==='ust'&&seq.mode!=='fixture'&&seq.mode!=='top')warn('Üstten kamerada "Üstten kamera (8 adım)" kapsamını seçin.');
+    if($('view').value!=='ust'&&seq.mode==='top')warn('"Üstten kamera (8 adım)" kapsamı üstten kamera içindir. Ayarlardan kamera yerleşimini kontrol edin.');
     worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun,view:$('view').value});
     watchdog=setInterval(()=>{if(source&&id===run&&!camBack&&performance.now()-lastSeen>4100)finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
     if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(id===run&&source)lock=w;else w.release()}).catch(()=>{});
@@ -734,7 +734,7 @@ let unloading=false;
 window.addEventListener('pagehide',()=>{unloading=true;if(source)finish('Sayfa kapandı');else release()});
 $('save').onclick=()=>{
   const csv=[['Çevrim','Piston','Tarih','Kaynak','Kapsam','Saniye','Olay','Sonuç','Kare hızı (Hz)','Motor (ms)','Motor p90 (ms)','En uzun kare aralığı (ms)','280 ms üstü aralık sayısı','Bulanık kamera modu','Yakınlaştırma','Cihaz']];
-  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.piston||1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat',top:'Teflon ve aparat'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
+  results.forEach((r,i)=>{for(const e of r.events)csv.push([i+1,r.piston||1,r.date,r.kind==='live'?'Kamera':'Video',({full:'Tam çevrim',rings:'Halka montajı',fixture:'Aparat',top:'Üstten kamera (8 adım)'})[r.mode],String(e.t).replace('.',','),e.message,r.status==='alarm'?'Operasyonu kontrol et':'Fiziksel kontrol',r.hz.toFixed(1).replace('.',','),r.ms,r.p90,r.gapMax,r.gapLong,r.soft?'Açık':'Kapalı',r.zoom||'1,0×',navigator.userAgent])});
   const rows=csv.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));
   link.download='PistonKontrol-'+Date.now()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
