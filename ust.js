@@ -216,6 +216,13 @@
         this.movAl = A / (sc * sc);
       } else this.movAl = null;
       for (let j = 0; j < w * h; j++) if (cyRaw[j] && !(this.stat && this.stat[j])) cy.data[j] = 255;
+      // Yeşil karedeki (eldeki) pistonun içi sabitlikten muaf: operatör pistonu birkaç sn sabit tutunca üstündeki teflon da
+      // "sabit" sayılıp eleniyordu; hangi turda eleneceği kare zamanlamasına bağlıydı (gerçek program 14_36: aynı videoda bir
+      // turda iç teflon 14,2 sn, ötekinde hiç). Masadaki/tepsideki yedek teflon bu pistonun içinde olmaz.
+      { const q = this.pc && t - this.pc.t <= 1 ? this.pc : null, k0 = nat / srcW;
+        if (q && this.stat) { const X = q.x * k0 - hi.ox, Y = q.y * k0 - hi.oy, Rr = q.r * k0 * 1.35;
+          for (let y = Math.max(0, Math.floor(Y - Rr)); y < Math.min(h, Math.ceil(Y + Rr)); y++) for (let x = Math.max(0, Math.floor(X - Rr)); x < Math.min(w, Math.ceil(X + Rr)); x++) {
+            const j = y * w + x; if (cyRaw[j] && this.stat[j] && (x - X) ** 2 + (y - Y) ** 2 <= Rr * Rr) cy.data[j] = 255; } } }
       const lab = new cv.Mat(), stt = new cv.Mat(), ce = new cv.Mat();
       let inner = false, outer = false, inP = false, outP = false, outE = false;
       // Yeşil karedeki (eldeki) pistonun bu kesitteki yeri: teflon tam bu pistonun üstündeyse hareket şartı aranmaz ve eşikler
@@ -240,12 +247,14 @@
           // bant; daire uydurma tutmuyordu): dış O-ring onaylandıktan sonra, yeşil karedeki pistonun üstünde, piston çapı kadar
           // uzun ve ince (uzunluk/kalınlık ≥ 3,5) turkuaz bant. Takılı iç teflon dairedir (oran ~1), elde tutulan takılmamış
           // teflon pistonun dışındadır; ikisi de sayılmaz.
-          if (pp && this.obDone && !outE) {
+          if (false && pp && this.obDone && !outE) {
             const ea = (suu + svv) / 2 / m, eb = Math.sqrt(((suu - svv) / 2 / m) ** 2 + (suv / m) ** 2), L1 = Math.sqrt(12 * (ea + eb)), L2 = Math.sqrt(12 * Math.max(ea - eb, .01));
             if (m / (sc * sc) >= 500 && L1 >= pp[2] * 1.2 && L1 <= pp[2] * 2.6 && L1 / L2 >= 3.5 && Math.hypot(mx - pp[0], my - pp[1]) <= pp[2]) {
               let eb2 = 0, es = 0;
               for (let q = 0; q < p.length; q += 2) { const i = 4 * (p[q + 1] * w + p[q]), R0 = d[i] + 1, G0 = d[i + 1] + 1, B0 = d[i + 2] + 1, a0 = Math.max(R0, G0, B0); eb2 += B0 / R0; es += (a0 - Math.min(R0, G0, B0)) / a0; }
-              if (eb2 / m >= 1.43 && es / m >= .29) outE = {n: m / (sc * sc), x: mx, y: my};
+              // Renk sıkı: eğik tutulan pistonda takılı İÇ teflon da ince bant görünür ama soluktur (14_31 30,5–31,9 sn: 1,42–1,44 / .29–.30);
+              // yan duran gerçek dış teflon belirgin (14_34 34,3 sn: 1,62 / .38).
+              if (eb2 / m >= 1.5 && es / m >= .33) outE = {n: m / (sc * sc), x: mx, y: my};
               if (globalThis.__TDBG) (this.tdbg ||= []).push("E" + Math.round(m / (sc * sc)) + ":" + (eb2 / m).toFixed(2) + ":" + (es / m).toFixed(2) + ":" + (L1 / L2).toFixed(1));
             }
           }
@@ -296,7 +305,10 @@
       const moving = (arr, c, min) => { if (c) arr.push([t, c.x, c.y]); while (arr.length && t - arr[0][0] > 1) arr.shift(); if (!c || arr.length < min) return false; const xs = arr.map(a => a[1]), ys = arr.map(a => a[2]); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > 8 * sc; };
       this.inC ??= []; this.outC ??= [];
       // Teflonlar eldivenle yarı kapalı ve seyrek görünür (14_33 iç: 15,2 ve 15,4 sn; 14_34 dış: 29,6 ve 29,9 sn): 2 aday yeter.
-      inner = moving(this.inC, inner, 2) || !!inP; outer = moving(this.outC, outer, 2) || !!outP || !!outE;
+      // İç O-ring onaylandıktan sonra (sıra bağlamı) iç teflon için hareket şartı aranmaz (gerçek program 14_36: 12,7–14,8 sn dört
+      // net aday, piston sabit tutulduğu için kaçıyordu). Yan pistondaki bant kuralı (outE) kapalı: elde tutulan takılmamış dış teflonu
+      // takılı sandı (14_31 31,8 sn, gerçek takma 37 sn).
+      const inStrict = !!inner; inner = moving(this.inC, inner, 2) || !!inP || (this.ibDone && !this.inDone && inStrict); outer = moving(this.outC, outer, 2) || !!outP;
       const keep = (arr, hit) => { if (hit) arr.push(t); while (arr.length && t - arr[0] > 1.5) arr.shift(); return arr.length >= 2 && hit; };
       this.inHits ??= []; this.outHits ??= [];
       // Sıra bağlamı: iç teflon İLK doğrulandıktan sonraki 5 sn dış teflon sayılmaz (arada dış O-ring takılıyor; 14_31'de 15,8 sn'de
@@ -486,6 +498,7 @@
       // Aparat boşsa (piston çıkarıldı) kare boş aparatta kalmaz (ajan incelemesi 14_31 81–82 sn).
       // Piston aparata konurken (aparat PISTON okuyor, onay için 0,4 sn beklenirken) kare de aparattaki pistona geçer (14_31 63–66 sn).
       if (pb && st !== 'PISTON') out.box = pcBox(); else if ((this.loadedSeen || st === 'PISTON') && st !== 'APARAT') out.box = [(this.c.x - r) / W, (this.c.y - r) / H, 2 * r / W, 2 * r / H];
+      if (globalThis.__TDBG) out.tdbg = (out.tdbg || '') + ' C' + Math.round(this.c.x) + ',' + Math.round(this.c.y) + ',' + Math.round(this.c.r) + st + (this.loadedSeen ? 'L' : '');
       out.ust = st;
       return out;
     }
