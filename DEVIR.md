@@ -213,3 +213,51 @@ Sonuç (0,1 sn adım):
   - Adım kaçarsa sonraki piston kendiliğinden başlamaz.
   - Siyah eldiven gerçek videoyla denenmedi.
   - Kamera kimliği değişirse ada göre eşleme yapılmıyor.
+
+## Gerçek programda doğrulama, gece çalışması (2026-12-22.7 – 22.15)
+- **Önemli ders:** test düzeneği (`_olcum.html`, videoyu 0,1 sn adımla atlatarak) gerçek programla aynı sonucu vermiyordu. Düzenekte 8/8 olan
+  14_34 ve 14_35 gerçek programda 3/8 ve 1/8 kaldı. Gerçek program videoyu 0,65 hızda oynatır, kareler ~0,12 sn aralıkla ve düzensiz gelir;
+  sınırdaki eşikler (teflon büyüklüğü, doygunluk, "hareket" şartı, sabitlik anlıkları) turdan tura farklı sonuç verir.
+  **Bundan sonra karar yalnız gerçek programda verilir.**
+- **Doğrulama düzeni:** gerçek program videoyu oynatırken saniyede bir kare (yeşil kare çizili) yalnız bu bilgisayardaki geçici bir alıcıya
+  yazıldı; ajanlar kareleri tek tek inceleyip her parçanın gerçek takılma anını ve yeşil karenin yerini çıkardı. Ürüne girmedi.
+- **Gerçek takılma anları (ajan, ±1–2 sn):**
+  - 14_31: iç O-ring 6, iç teflon 14, dış O-ring 27, dış teflon 37, aparat 63, ek aparat 73. Aparat tezgâha ancak 60. sn'de konuyor.
+  - 14_33: 5–8, 13, 23, 31–32, 43, 51.
+  - 14_34: 7, 11–12, 19, 28, 35, 40–41.
+  - 14_35: 7, 13, 22–23 (belirsiz), 28–29, 34, 40.
+  - 14_36: 7, 13, 24–25, 35–36, 46, 51.
+  - `_w6` (6. video): montaj yok; kamera kaymış, eldiven kahverengi, pistonlar yalnız taşınıyor. Hiçbir adım onaylanmamalı.
+- **Değişiklikler (`ust.js`):**
+  - Teflon yeşil karedeki pistonun üstündeyse hareket şartı yok, eşikler biraz gevşek. Eldeki pistonun içi sabitlik haritasından muaf;
+    operatör pistonu sabit tutunca teflon "sabit" sayılıp kaçıyordu.
+  - İç O-ring onaylandıktan sonra iç teflon için hareket şartı yok. Dış O-ring onaylandıktan sonra dış teflon büyüklük eşiği 1100 → 850.
+  - İç O-ring 4,5 sn işleme ve yalnız piston son 3 sn içinde daire olarak görülmüşse sayılır; 6. videodaki yanlış onay böyle kalktı.
+    Teflon gelirse ve 2 sn işleme varsa O-ring o anda onaylanır; tek kaçırma bütün çevrimi sıra uyarısıyla düşürmez.
+  - Dış O-ring: güçlü takma hareketi başladıktan 3 sn sonra; dış teflon gelirse en geç onunla.
+  - **Denenip geri alınanlar:**
+    - "Yan pistonda ince turkuaz bant = dış teflon": elde tutulan takılmamış teflonu takılı sandı.
+    - "Hareketli metal kümesi ile odak": kare beyaz tutucuya ve mavi tezgâha gidiyordu.
+    - "O-ring için aparat görülmüş olsun": 14_31'de aparat 60. sn'de geldiği için iç O-ringi engelledi.
+  - **Yeşil kare:**
+    - Daire görünmezken pistonun görünüşüyle izlenir. Eşleşme ≥ .65; görüntü 1,5 sn kıpırdamazsa ya da 5 sn daire doğrulanmazsa bırakılır.
+    - Aparat boşken gizli; piston aparata konurken aparattaki pistona geçer.
+- **Değişiklikler (`app.js`):**
+  - Yakınlaştırmada kayda ekranda görünen bölge girer; yüz yalnız orada aranıyordu.
+  - Analiz anlık takılınca kamera canlıysa kayıt ve çevrim kesilmez.
+  - `__TDBG` yalnız geliştirici ölçümü içindir: motor `{kind:'dbg'}` alınca açılır, normalde kapalıdır.
+- **Uyku:** bilgisayarın prizdeyken uyku/hazırda bekletme süresi 0 yapıldı (`powercfg`, kullanıcı istedi).
+- **Son durum (2026-12-22.18, sabah 04:50):** gerçek programda üst üste iki tam turda 5 montaj videosu 8/8 aldı; sıra uyarısı yok.
+  6. videoda (montaj yok) hiçbir adım onaylanmadı. Son turdaki onay saatleri (gerçek takılma anı parantezde):
+  - 14_31: 10,2 (6) · 14,4 (14) · 27,1 (27) · 37,1 (37) · 66,6 (63) · 74,5 (73) · 75,1 / 76,2
+  - 14_33: 9,8 (5–8) · 13,4 (13) · 26,2 (23) · 34,1 (31–32) · 42,9 (43) · 52,6 (51) · 53,5 / 56,2
+  - 14_34: 9,0 (7) · 11,2 (11–12) · 22,7 (19) · 31,0 (28) · 35,1 (35) · 41,4 (40–41) · 42,4 / 45,7
+  - 14_35: 10,2 (7) · 18,1 (13) · 28,5 (22–23?) · 29,9 (28–29) · 34,6 (34) · 40,9 (40) · 41,3 / 41,9
+  - 14_36: 10,3 (7) · 13,8 (13) · 28,0 (24–25) · 34,8 (35–36) · 47,1 (46) · 51,8 (51) · 52,4 / 53,4
+- Kalan bilinen sınırlar:
+  - İç O-ring ~3 sn geç onaylanıyor (hareket süresiyle; O-ring kendisi görülmüyor). O-ring atlanırsa uyarı gelmeyebilir.
+  - 14_35'te iç teflon ~5 sn geç.
+  - Piston eğik/yan ve görüntünün üst kenarında tutulurken yeşil kare gizleniyor (video başına 4–30 sn).
+    Yanlış nesneye gitme video başına 1–3 sn'ye indi.
+  - İç O-ring süresi yalnız piston görüntünün yatay %15–80 bölgesindeyken sayılır. Kamera çok kayarsa bu sınır gözden geçirilmeli.
+  - 1–2 sn: piston aparattan çıkınca kare boş aparatta kalabiliyor.

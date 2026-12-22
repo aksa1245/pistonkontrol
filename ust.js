@@ -141,7 +141,9 @@
       // İşleme yalnız çalışma yeri tanınınca (aparat yuvası bulundu) ve eldeki piston yeşil karede izlenirken sayılır (6. video:
       // kamera başka yerde, aparat yok, piston yalnız taşınıyordu; eski program 9 sn'de iç O-ring onayı veriyordu).
       const pm = this.pc && t - this.pc.t <= 1.5 ? this.movIn(this.pc.x, this.pc.y, this.pc.r, t) : null;
-      const handled = this.movAl !== null && this.movAl >= 4000, handledP = handled && t - (this.pcH ?? -9) <= 3;
+      // Montaj görüntünün orta bölgesinde yapılır (5 videoda piston x = %47–62); 6. videoda pistonlar sağ kenarda (x %86–92) taşınıp
+      // istifleniyordu ve bazı turlarda yanlış iç O-ring onayı çıkıyordu. Kenardaki piston işleme süresine girmez.
+      const handled = this.movAl !== null && this.movAl >= 4000, handledP = handled && t - (this.pcH ?? -9) <= 3 && !!this.pc && this.pc.x > .15 * srcW && this.pc.x < .8 * srcW;
       if (this.movAl === null) { this.orStart = null; return out; }
       // Öğrenme bittikten sonraki ilk 2 sn sayılmaz: çevrim başında piston ve yedek parçalar masaya bırakılıyor (14_33 1–4 sn).
       this.orStart ??= t; if (t - this.orStart < 2) return out;
@@ -219,7 +221,9 @@
       // Yeşil karedeki (eldeki) pistonun içi sabitlikten muaf: operatör pistonu birkaç sn sabit tutunca üstündeki teflon da
       // "sabit" sayılıp eleniyordu; hangi turda eleneceği kare zamanlamasına bağlıydı (gerçek program 14_36: aynı videoda bir
       // turda iç teflon 14,2 sn, ötekinde hiç). Masadaki/tepsideki yedek teflon bu pistonun içinde olmaz.
-      { const q = this.pc && t - this.pc.t <= 1 ? this.pc : null, k0 = nat / srcW;
+      // Yalnız montaj sürerken (iç O-ring onaylandıktan sonra): çevrim sonunda tepsiye konan bitmiş pistonun teflonları yeni çevrimde
+      // sıra uyarısı veriyordu (14_31 90,4 sn).
+      { const q = this.ibDone && this.pc && t - this.pc.t <= 1 ? this.pc : null, k0 = nat / srcW;
         if (q && this.stat) { const X = q.x * k0 - hi.ox, Y = q.y * k0 - hi.oy, Rr = q.r * k0 * 1.35;
           for (let y = Math.max(0, Math.floor(Y - Rr)); y < Math.min(h, Math.ceil(Y + Rr)); y++) for (let x = Math.max(0, Math.floor(X - Rr)); x < Math.min(w, Math.ceil(X + Rr)); x++) {
             const j = y * w + x; if (cyRaw[j] && this.stat[j] && (x - X) ** 2 + (y - Y) ** 2 <= Rr * Rr) cy.data[j] = 255; } } }
@@ -228,7 +232,7 @@
       // Yeşil karedeki (eldeki) pistonun bu kesitteki yeri: teflon tam bu pistonun üstündeyse hareket şartı aranmaz ve eşikler
       // biraz gevşer (gerçek program 14_35: iç teflon 18–20 sn her karede görülüyordu ama piston sabit tutulduğu için ve
       // eşik sınırında — n 437–564, doygunluk .31–.32 — onay hiç gelmedi). Masadaki/tepsideki yedek teflon bu pistonda olmaz.
-      const pk = nat / srcW, pp = this.pc && t - this.pc.t <= 1 ? [this.pc.x * pk - hi.ox, this.pc.y * pk - hi.oy, this.pc.r * pk] : null;
+      const pk = nat / srcW, pp = this.ibDone && this.pc && t - this.pc.t <= 1 ? [this.pc.x * pk - hi.ox, this.pc.y * pk - hi.oy, this.pc.r * pk] : null;
       // Isınma: sabit turkuaz (tepsi kenarı) ancak 3 anlık görüntüden (3 sn) sonra bilinir; öncesinde karar verilmez
       // (14_31 ve 14_33: program açılınca 2–4 sn arasında tepsi kenarı dış teflon sayılıyordu).
       if (!this.stat || this.snaps.length < 3) { cy.delete(); lab.delete(); stt.delete(); ce.delete(); return {inner_green: 0, outer_green: 0}; }
@@ -291,8 +295,8 @@
           // ve elde tutulan takılmamış teflon .11–.47).
           // Yakın alüminyum kuralı: takılı teflonun 3–12 px yanında (iç ya da dış) piston kenarı vardır, o+ii ≥ .34 (gerçek .37–1,3);
           // pistonun yanına masaya bırakılan teflonda yalnız uzak temas olur (14_34 21,7–22,9 sn: .26–.31).
-          // Dış O-ring onaylandıktan sonra (sıra bağlamı) daha küçük görünen teflon da yeter (gerçek program 14_34 29,5–30,7 sn: n 897–1013).
-          else if (n0 >= (this.obDone ? 850 : 1100) && fa >= .55 && o + ii >= .34 && rms <= 10 * sc) { if (!outer || n0 > outer.n) outer = {n: n0, x: cx, y: cyy}; }
+          // Dış O-ring onaylandıktan sonra (sıra bağlamı) daha küçük görünen teflon da yeter (gerçek program 14_34 30,0 sn: n 1013). 850 değil: eğik tutulan pistonda takılı iç teflon 914–934 görünüp dış teflon sayıldı (14_31 31,3 sn).
+          else if (n0 >= (this.obDone ? 1000 : 1100) && fa >= .55 && o + ii >= .34 && rms <= 10 * sc) { if (!outer || n0 > outer.n) outer = {n: n0, x: cx, y: cyy}; }
           if (pp) {
             const dc = Math.hypot(cx - pp[0], cyy - pp[1]);
             if (n0 >= 400 && br >= 1.45 && sat >= .31 && o >= .6 && ii <= .2 && R < 60 * sc && R <= pp[2] * .75 && dc <= pp[2] * .45) { if (!inP || n0 > inP.n) inP = {n: n0, x: cx, y: cyy}; }
@@ -396,7 +400,7 @@
         if (this.c && Math.hypot(nx - this.c.x, ny - this.c.y) < 1.2 * R) return false;
         // Duran bir şekle (masaya bırakılmış piston) izleme takılı kalmaz: içinde 1,5 sn hareket yoksa kare tazelenmez (6. video).
         // (Konum ölçüsü: hareketli metal ölçüsü, el beyaz tutucunun/tezgâhın üstünden geçerken yanılıyordu — ajan denetimi tur 4.)
-        if (this.trkAt && Math.hypot(nx - this.trkAt[0], ny - this.trkAt[1]) < .15 * R) { if (t - this.trkAt[2] > 1.5) return false; } else this.trkAt = [nx, ny, t];
+        if (this.trkAt && Math.hypot(nx - this.trkAt[0], ny - this.trkAt[1]) < .15 * R) { if (t - this.trkAt[2] > 1) return false; } else this.trkAt = [nx, ny, t];
         this.pc = {x: nx, y: ny, r: q.r, t, trk: true}; return true;
       } finally { res.delete(); }
     }
@@ -449,7 +453,7 @@
       if (!this.c || (t - this.lastCal > 1 && this.state !== 'EL')) { if (t - this.lastCal > .3) { this.lastCal = t; this.calibrate(src, t); } }
       if (!this.loadedSeen) this.pistonFind(src, t);
       const pcBox = () => { const q = this.pc, r = q.r * 1.4; return [(q.x - r) / src.cols, (q.y - r) / src.rows, 2 * r / src.cols, 2 * r / src.rows]; };
-      if (!this.c) { if (this.pc && t - this.pc.t <= 2) out.box = pcBox(); return out; }
+      if (!this.c) { if (this.pc && t - this.pc.t <= 1.2) out.box = pcBox(); return out; }
       const {p, rf, axis} = this.profile(src), st = this.classify(p, rf);
       if (st !== this.state) { this.state = st; this.since = t; }
       // Piston aparatta: 0,4 sn kesintisiz.
@@ -475,7 +479,8 @@
       if (this.capOn && (st === 'PISTON' || st === 'APARAT')) { if (t - this.since >= .6) this.capOn = false; }
       // Dönüş: eldiven ekseninin açısı (görüntüde saat yönü = üstten bakınca sağa).
       if (this.capOn && axis !== null) {
-        if (this.prevA !== null) { let da = axis - this.prevA; while (da > 90) da -= 180; while (da < -90) da += 180; if (Math.abs(da) < 30) this.cum += da; }
+        // Kare başına en çok 45° (30° idi: gerçek programda kareler düzensiz, hızlı dönüş atılıyordu — 14_31 bir turda sola dönüş kaçtı).
+        if (this.prevA !== null) { let da = axis - this.prevA; while (da > 90) da -= 180; while (da < -90) da += 180; if (Math.abs(da) < 45) this.cum += da; }
         this.prevA = axis;
         this.lo = Math.min(this.lo, this.cum); this.hi = Math.max(this.hi, this.cum);
         // Tek karelik sıçrama sayılmaz: iki ardışık karede ≥30°.
@@ -493,7 +498,8 @@
       // piston aparata girince (ve ek aparat, dönüşler boyunca) aparattaki piston.
       // Piston 2 sn görülmezse (yan tutuluyor, aparata götürülüyor) kare gizlenir: eski yerde bekleyen kare kaymış gibi
       // görünüyordu (kullanıcı 22.12.2026, 14_31 52. ve 63. sn). Piston yeniden görülünce kare hemen döner.
-      const pb = this.pc && !this.loadedSeen && t - this.pc.t <= 2;
+      // (2 sn → 1,2 sn: piston gidince kare boş yerde 2–3 sn kalıyordu — ajan denetimi tur 9, 6. video 5–9 sn.)
+      const pb = this.pc && !this.loadedSeen && t - this.pc.t <= 1.2;
       // Eldeki piston henüz görülmediyse kare gösterilmez (yanlış yere odak göstermektense hiç göstermemek).
       // Aparat boşsa (piston çıkarıldı) kare boş aparatta kalmaz (ajan incelemesi 14_31 81–82 sn).
       // Piston aparata konurken (aparat PISTON okuyor, onay için 0,4 sn beklenirken) kare de aparattaki pistona geçer (14_31 63–66 sn).
