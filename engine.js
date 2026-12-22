@@ -72,6 +72,7 @@ function focus(src,t){
 onmessage=({data:d})=>{
   let src,soft;
   try {
+    if(d.kind==='dbg'){globalThis.__TDBG=true;return}
     if(d.kind==='start'){reset(d.mode,d.view,d.next);sharpen=!!d.sharpen;return}
     if(d.kind==='stop'){fixture?.destroy();fixture=seat=rings=zoomRings=scene=old=held=pend=ust=null;return}
     if(d.kind!=='frame'||!scene)return;

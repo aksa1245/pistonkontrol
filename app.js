@@ -290,7 +290,7 @@ function findFaces(){
       return[box[0]-dx,box[1]-dy,box[2]+2*dx,box[3]+2*dy];
     });
     if(faces.length)faceAt=performance.now();
-  }).catch(e=>{if(!faceDet.own&&e?.name==='NotSupportedError'){faceDet=ownFaceDetector();return}if(source&&!faceWarned){faceWarned=true;warn('Yüz gizleme hata verdi; kayıtta yüzler görünebilir.');seq.event(frameTime,'note','face','Yüz gizleme hata verdi')}}).finally(()=>{faceBusy=false});
+  }).catch(e=>{if(!faceDet.own&&e?.name==='NotSupportedError'){faceDet=ownFaceDetector();return}if(rec)rec.noFace=true;if(source&&!faceWarned){faceWarned=true;warn('Yüz gizleme hata verdi; kayıtta yüzler görünebilir.');seq.event(frameTime,'note','face','Yüz gizleme hata verdi')}}).finally(()=>{faceBusy=false});
 }
 function liveFaces(){return performance.now()-faceAt<1500?faces:[]}
 function faceBoxes(){
@@ -391,9 +391,11 @@ function recStart(){
         if(!feed.videoWidth)return;
         const vw=feed.videoWidth,vh=feed.videoHeight,k=Math.min(1,1280/Math.max(vw,vh));
         if(rc.width!==Math.round(vw*k)){rc.width=Math.round(vw*k);rc.height=Math.round(vh*k)}
-        g.drawImage(feed,0,0,rc.width,rc.height);
-        const dz=digitalZoom(),cw=rc.width/dz,ch=rc.height/dz;
-        mosaic(g,(rc.width-cw)/2,(rc.height-ch)/2,cw,ch);
+        // Yakınlaştırmada kayda da ekranda görünen bölge girer (denetim 22.12.2026: yüz yalnız bu bölgede aranıyor; tam kare
+        // kaydedilince kenardaki yüzler mozaiklenmeden kayda giriyordu). Kayıt boyutu değişmez, bölge tam kareye büyütülür.
+        const dz=digitalZoom(),sw=vw/dz,sh=vh/dz;
+        g.drawImage(feed,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,rc.width,rc.height);
+        mosaic(g,0,0,rc.width,rc.height);
       };
       draw();track=rc.captureStream(25).getVideoTracks();
     }
@@ -550,6 +552,7 @@ function loadEngine(){
         schedule();return;
       }
       frameErr=0;
+      if(d.scores&&d.scores.tdbg!==undefined){(window.__tdbg||=[]).push(d.t.toFixed(2)+' '+d.scores.tdbg);delete d.scores.tdbg}
       processing=false;frameCount++;frameTime=d.t;lastSeen=performance.now();
       if(d.ms>=0){msList.push(d.ms);if(msList.length>600)msList.shift()}
       if(prevT!==null){const gap=(d.t-prevT)*1000;gapMax=Math.max(gapMax,gap);if(gap>280)gapLong++}prevT=d.t;
@@ -718,7 +721,13 @@ async function begin(file){
     if($('view').value==='ust'&&seq.mode!=='fixture'&&seq.mode!=='top')warn('Üstten kamerada "Üstten kamera (8 adım)" kapsamını seçin.');
     if($('view').value!=='ust'&&seq.mode==='top')warn('"Üstten kamera (8 adım)" kapsamı üstten kamera içindir. Ayarlardan kamera yerleşimini kontrol edin.');
     worker.postMessage({kind:'start',mode:seq.mode,sharpen:softRun,view:$('view').value});
-    watchdog=setInterval(()=>{if(source&&id===run&&!camBack&&performance.now()-lastSeen>4100)finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
+    // Canlı kamerada görüntü akıyor ama analiz bir kareye takıldıysa çevrim ve kayıt kesilmez (kullanıcı: kayıt "Çevrimi
+    // bitir"e kadar sürsün; yavaş fabrika bilgisayarında analiz anlık takılabilir): bekleyen kare bırakılır, sıradakine geçilir.
+    let wdT=-1;
+    watchdog=setInterval(()=>{if(!(source&&id===run&&!camBack&&performance.now()-lastSeen>4100))return;
+      const tr=source==='live'&&stream?.getVideoTracks()[0];
+      if(tr&&tr.readyState==='live'&&feed.currentTime>wdT+1){wdT=feed.currentTime;processing=false;lastSeen=performance.now();seq.event(frameTime,'note','engine','Analiz bir kareye takıldı, sıradakine geçildi');schedule();return}
+      finish('Kesinti','Görüntü akışı durdu. Kamerayı yeniden başlatın.')},800);
     if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(id===run&&source)lock=w;else w.release()}).catch(()=>{});
     fit();grab();
   }catch(e){
