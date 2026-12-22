@@ -261,3 +261,39 @@ Sonuç (0,1 sn adım):
     Yanlış nesneye gitme video başına 1–3 sn'ye indi.
   - İç O-ring süresi yalnız piston görüntünün yatay %15–80 bölgesindeyken sayılır. Kamera çok kayarsa bu sınır gözden geçirilmeli.
   - 1–2 sn: piston aparattan çıkınca kare boş aparatta kalabiliyor.
+
+## YOLO ile O-ring ve teflon görme (2026-12-23.1)
+
+- **Neden:** fabrika denemesinde (22.12) siyah ve kahverengi O-ring hareket kuralıyla erken onaylandı. Kullanıcı YOLO istedi.
+- **Dosyalar:** `yolo.js` (ayrı işçi), `yolo/oring.onnx` (YOLOX-tiny 0.3.0, Apache 2.0, kendi karelerimizle eğitildi),
+  `yolo/ort.js` + `ort-yardimci.js` + `ort.wasm` (ONNX Runtime Web 1.31.1, MIT; asıl adları `ort.wasm.min.js`,
+  `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm`). Programdaki OpenCV aynı modeli ~11 sn'de çalıştırıyor, bu yüzden ayrı.
+- **Akış:** `app.js` `lookYolo`: sırada O-ring varken yeşil karenin çevresinden 360×305 px (1280'e göre) → 416×352 kesit.
+  Aynı anda tek bakış; geliştirme bilgisayarında ~0,22 sn. Sonuç `engine.js` → `ust.js` `yolo()`.
+- **Sınıflar:** 0 siyah O-ring, 1 kahverengi O-ring, 2 piston. Girdi BGR 0–255; çıktı ham (ızgara çözümü `yolo.js`'te).
+- **Onay kuralı:** O-ring kutusunun pistonla örtüşen payı. Siyah: güven ≥ .5, pay ≥ .6, 3 bakış, 1,5 sn. Kahve: pay ≥ .7; 3 bakış ≥ .55 (biri ≥ .72, 0,5 sn) ya da 2 bakış ≥ .75 (0,3 sn).
+  Eşikler beş videodan seçildi. Yedek: yalnız hareketle onay YOLO çalışırken 8 sn'ye gecikir; YOLO yüklenmezse eski kurallar.
+- **Teflonlar (ayrı model, `yolo/teflon.onnx`):** renk kuralı delikten görünen mavi tepsiyi iç teflon sanıp teflon ortada yokken onay
+  veriyordu (14_34 9,4 sn, 14_36 9,9 sn). Sınıflar: 0 iç turkuaz, 1 dış turkuaz, 2 piston. Sıradaki adıma göre tek model çalışır
+  (`YOLO_ADIM`). İç: güven ≥ .5, pay ≥ .8; dış: ≥ .6, ≥ .6; art arda 3 bakış (≥ 0,4 sn) ya da son 5'in 4'ü, en az ikisi ≥ .75. Teflon yalnız kendinden önceki O-ring onaylanınca sayılır.
+  Renk kuralı yedektir: ilk renk kanıtından 8 sn (iç) / 6 sn (dış) sonra hâlâ görünüyorsa. YOLO hiç yüklenmediyse eski renk kuralı aynen.
+  Dış teflon onayı: teflon 1 sn görünmeyince ya da YOLO 4 sn boyunca piston üzerinde görünce (`sequence.js`).
+- **Dönüşler (22.12.2026):** ara sıra kaçan dönüş (14_34, 7/8) eski sürümde de vardı; sebep düşük kare hızı. Ardışık iki karenin birinde ≥ 30°,
+  diğerinde ≥ 20° yeter; kareler seyrekse adım sınırı 65°; `app.js` ek aparat ve dönüşte kareyi 2 kat sık gönderir.
+- **Teflon eğitiminin püf noktası:** (eğitimde 21.12 14:38 fotoğraflarından 39 kare de var) O-ring takılan, çıplak piston ve teflon ele gelmeden önceki boş piston (delikten mavi tezgâh görünen) kareleri "teflon yok" örneği olarak şart; onlarsız model O-ringi teflon sandı.
+- **YOLO'nun bakış yeri (`app.js`: `yoloKareGeldi`, `yoloMerkez`, `yoloSec`):**
+  - Masada en az 3 piston var. Hiç oynamayan piston yedek sayılır (`yoloPark`: 0,8 sn'de 3 piksel ya da 3 sn'de 8 piksel) ve seçilmez.
+  - Yeşil kare yedeğe ya da izlenen pistondan 150 pikselden uzağa atlarsa YOLO ona uymaz. Yedeklerin yeri `ust.js`'e de gider, yeşil kare oraya konmaz.
+  - Piston kaybolursa son yerleri ve çevresi sırayla taranır (`ara`). Tarama bakışında piston yoksa o bakış "parça görülmedi" sayılmaz.
+  - Süre sınırları son bakışın süresine (`yoloSn`), piksel sınırları kamera genişliğine göre ölçeklenir.
+- **Piston değişimi (`ust.js`):** yeni çevrimin ilk 5 sn'sinde ve aparat boşaldıktan sonraki 6 sn'de onay verilmez, o sırada görülenler atılır
+  ve süre bitince yeniden sayılır. Yoksa hızlı takılan O-ring "onaylandı" sayılıp hiç bildirilmiyor, çevrim kilitleniyordu.
+- **Duran piston (`yoloDuruyor`):** yeri 2–12 sn önceki görüntüyle aynıysa (320×180 gri, fark ≤ 5) yedektir. Ölçüm: eldeki ≥ 9,5, yedek 1–7.
+- **İç teflon ek yolları (`tefSaw`):** son 7 bakışın 5'i ya da 6 sn'de 5 net bakış. Renk kuralı sırası gelmeden hemen sayılmaz (iç 4 sn, dış 6 sn sürmeli).
+- **O-ring kanıtı** piston değişene kadar gönderilir. **Uzak/yakın kamera:** yuva 3 sn tanınamazsa ölçülen ölçekle de denenir (`kAra`).
+- **Kare hızı alarmı** üstten kamerada 2 kare/sn altında verilir (3 idi); 2,2 kat yavaş denemede bütün adımlar doğru çıktı.
+- **YOLO çökerse** eski kurallar devreye girer, 5 sn sonra yeniden açılır (en çok 3 kez).
+- **Aparat yuvası (`ust.js` `calOne`):** yuva tanınana kadar 0,5 sn'de bir ölçülür, son ölçümün çevresindeki 3 tutarlı ölçüm yeter
+  (14_31'de aparat 59. sn'de konuyor; bir oynatmada piston girmeden tanınamadı, 4/8'de kaldı).
+- **Bilinen sınır:** yedek kural yüzünden hiç takılmayan bir O-ring hareketle onaylanabilir. Atlanmış O-ring videosu yok.
+- **Eğitim verisi ve betikler** geliştirme bilgisayarında: `YOLO-Veri` ve `D:\PistonYOLO\is` (`yakin.py` eğitir, `cevir_yakin.py` çevirir). Depoya konmaz.

@@ -37,7 +37,11 @@
       const main = this.calOne(src, 'd', Math.round(W * .2), Math.round(H * .58), Math.round(W * .6));
       if (main) {
         if (this.c && this.cFrom === 'd' && !main.moved) { this.c = main.m; this.keepK(main.k); return; }
+        // Kamera %12–30 uzak/yakınsa kOf 1 döner ve profil halkaları kayar, yuva hiç tanınmıyordu (0,8 kat uzak kamera denemesi 23.12.2026:
+        // piston aparatta görülmedi). 3 sn tanınamazsa ölçülen gerçek ölçek de denenir.
+        const kg = main.m.r / (37 * src.cols / 640), ara = !this.c && this.calFails >= 6 && Math.abs(kg - 1) > .12 && Math.abs(kg - 1) < .3;
         if (this.tryLock(src, main.m)) { this.cFrom = 'd'; this.calFails = 0; return; }
+        if (ara) { this.kAra = kg; if (this.tryLock(src, main.m)) { this.cFrom = 'd'; this.calFails = 0; return; } this.kAra = 0; }
       }
       if (this.cFrom === 'd') return;
       this.calFails = (this.calFails || 0) + 1;
@@ -57,7 +61,10 @@
         if (!c.cols) return null;
         const L = (this.candsBy ||= {})[key] ||= [];
         L.push({x: c.data32F[0] + x0, y: c.data32F[1] + y0, r: c.data32F[2]}); if (L.length > 7) L.shift();
-        const med = k => L.map(q => q[k]).sort((a, b) => a - b)[L.length >> 1];
+        // Yuva henüz tanınmadıysa eski yerin ölçümleri yenisini geciktirmesin: son ölçümün çevresinde 3 tutarlı ölçüm yeter
+        // (14_31'de aparat 59. sn'de konuyor, piston 66'da giriyor; bir oynatmada yetişmedi ve aparat adımı hiç onaylanmadı — 22.12.2026).
+        const son = L[L.length - 1], yeni = this.cFrom === 'd' ? [] : L.filter(q => Math.hypot(q.x - son.x, q.y - son.y) < son.r * .2);
+        const A = yeni.length >= 3 ? yeni : L, med = k => A.map(q => q[k]).sort((a, b) => a - b)[A.length >> 1];
         const m = {x: med('x'), y: med('y'), r: med('r')};
         if (L.filter(q => Math.hypot(q.x - m.x, q.y - m.y) < m.r * .2).length < 3) return null;
         const moved = !this.c || Math.hypot(m.x - this.c.x, m.y - this.c.y) >= this.c.r * .2;
@@ -68,7 +75,7 @@
     // eşiklerini bozuyordu (14_34 3/8). Bu yüzden %20'den küçük farkta k = 1; yalnız kamera gerçekten yaklaşınca/uzaklaşınca ölçeklenir.
     // 14_35: yuvanın iç/dış kenarı karışıp r 34–43 oynuyor; bu yüzden bant ±%30 ve ölçek yapışkan: kilitlenince sabit,
     // yalnız 10 ardışık ölçüm (≈10 sn) farklı ölçek gösterirse değişir (kamera yerinde yaklaştırıldı/uzaklaştırıldı).
-    kOf(r, s) { const k = r / (37 * s); return Math.abs(k - 1) < .3 ? 1 : Math.min(2.5, Math.max(.5, k)); }
+    kOf(r, s) { const k = r / (37 * s); if (this.kAra && Math.abs(k - this.kAra) < .2) return this.kAra; return Math.abs(k - 1) < .3 ? 1 : Math.min(2.5, Math.max(.5, k)); }
     keepK(k) { if (Math.abs(k - (this.k || 1)) < .05) { this.kDiff = 0; return; } if (++this.kDiff >= 10) { this.k = k; this.kDiff = 0; } }
     // Yeni yer: boş yuva (APARAT) olduğu doğrulanırsa kilitlenir.
     tryLock(src, m) {
@@ -120,6 +127,59 @@
       if (Math.max(...ok) - Math.min(...ok) < 35) return 'DUZ';
       return '?';
     }
+    // ---- O-ringleri YOLO ile görme (kullanıcı 22.12.2026: "kahverengi ve siyah oringi çok hızlı okey verdi"; "yoloyu programda kullanalım") ----
+    // app.js saniyede ~3 kez yolo.js'e pistonun çevresini gösterir; buraya her bakışta [güven, O-ringin pistonla örtüşen payı] gelir.
+    // Eğitimde görmediği 5 videoda ölçüldü: O-ring elde/tepside iken örtüşme çoğunlukla < 0,55, takılırken 0,75–1.
+    //  - İç siyah : güven ≥ 0,5 ve örtüşme ≥ 0,6; en az 3 bakış ve ilkinden 1,5 sn sonra (O-ring deliğe tutulur tutulmaz değil).
+    //  - Dış kahve: örtüşme ≥ 0,7; güven kuralı kahveSaw()'da.
+    // İki görülme arası 2 sn'yi geçerse baştan başlar. YOLO çalışırken yalnız hareketle onay gecikir (yedek); YOLO yoksa eski kurallar geçerli.
+    //  - Teflonlar (kullanıcı 22.12.2026: "iç turkuaz teflon ekrana gelmeden okey verdi"): renk kuralı delikten görünen mavi tepsiyi teflon
+    //    sanıyordu. Sıra teflondayken ayrı YOLO modeli bakar; iç: güven ≥ 0,5 ve örtüşme ≥ 0,8; dış: ≥ 0,6 ve ≥ 0,6; kesintisizlik kuralı tefSaw()'da.
+    //    Renk kuralı yalnız yedektir: ilk renk kanıtından 8 sn (iç) / 6 sn (dış) sonra hâlâ görünüyorsa onaylar.
+    yolo(o) {
+      if (o.off) { this.yoEver = false; this.yoT = undefined; this.yedek = null; return; }
+      this.yedek = {t: o.t, l: o.park || []}; this.yoEver = true; this.yoG = Math.min(2, (o.ms || 0) / 1000);
+      // Tarama bakışında piston kadrajda değilse bu bakış "parça görülmedi" sayılmaz.
+      if (o.ara && !o.piston) { if ('siyah' in o) this.yoT = o.t; return; }
+      const oring = 'siyah' in o;
+      if (oring) this.yoT = o.t;
+      if (!this.yo) this.yo = {siyah: [], kahve: [], ic: [], dis: []};
+      for (const [k, g, u] of oring ? [['siyah', .5, .6], ['kahve', .55, .7]] : [['ic', .5, .8], ['dis', .6, .6]]) {
+        const q = this.yo[k], v = o[k];
+        // Teflonlar da sırayla sayılır: iç teflon siyah O-ringden, dış teflon kahverengi O-ringden sonra.
+        if ((k === 'ic' && !this.ibDone) || (k === 'dis' && !this.obDone)) { q.length = 0; continue; }
+        if (!oring) { const h = (this.tefBak ??= {ic: [], dis: []})[k]; h.push([o.t, o.piston && v && v[0] >= g && v[1] >= u ? v[0] : 0]); while (h.length > 40 || (h.length && (o.t - h[0][0] > Math.max(6.5, 9.5 * (this.yoG + .15)) || o.t < h[0][0]))) h.shift(); }
+        // Kahverengi yalnız iç teflondan sonra sayılır (sıra).
+        if (k === 'kahve' && this.inFirst === undefined) { q.length = 0; continue; }
+        if (q.length && (o.t - q[q.length - 1] > Math.max(2, 2.5 * (this.yoG + .15)) || o.t < q[q.length - 1])) q.length = 0;
+        if (o.piston && v && v[0] >= g && v[1] >= u) { q.push(o.t); if (k === 'kahve') { this.kahveNet = (this.kahveNet || []).filter(z => z[0] >= q[0] && z[0] < o.t); this.kahveNet.push([o.t, v[0]]); } }
+      }
+    }
+    yoloSaw(k, span) { const q = this.yo?.[k]; return !!q && q.length >= 3 && q[q.length - 1] - q[0] >= span; }
+    // Teflon: art arda 3 bakış ya da son 5 bakışın 4'ü (2,5 sn içinde) teflonu piston üzerinde görmeli, en az ikisi ≥ 0,75.
+    // (4/4 ya da 5/6 istenince 14_36'da sınav modeliyle onay 27,9 sn'ye kaldı.) (Dağınık 3 bakış
+    // yetiyordu; 14_35'te boş pistonun deliğinden görünen mavi tezgâh 10,8 sn'de onaylandı — kullanıcı 22.12.2026.)
+    tefSaw(k) {
+      const h = this.tefBak?.[k] || [], a = h.slice(-3), b = h.slice(-5), net = q => q.filter(z => z[1] >= .75).length >= 2;
+      // İç teflon için ek yol: son 7 bakışın 5'i görmüş, ortalama ≥ 0,6 ve biri ≥ 0,7 (14_33'ü görmemiş modelle değerler 0,61–0,75'te kaldı, onay
+      // 30,8 sn'ye gecikti). 5 videoda, 6 model sürümüyle hesaplandı: onayı öne çekmiyor.
+      // Dağınık görülme: 6 sn içinde 5 net bakış (ortalama ≥ 0,6, ikisi ≥ 0,7). 14_35'i görmemiş modelle teflon arada bir görünüp kayboluyor,
+      // hiç onaylanmıyor ve çevrim kilitleniyordu. Bütün deneme kayıtlarında sınandı: hiçbir onayı takma anının önüne çekmiyor.
+      if (k === 'ic' && h.length && h[h.length - 1][1]) {
+        const w = h.filter(z => z[1] && h[h.length - 1][0] - z[0] <= Math.max(6, 9 * ((this.yoG || 0) + .15))).map(z => z[1]);
+        if (w.length >= 5 && w.reduce((p, q) => p + q, 0) / w.length >= .6 && w.filter(z => z >= .7).length >= 2) return true;
+      }
+      const c = k === 'ic' ? h.slice(-7) : [], v = c.filter(z => z[1]).map(z => z[1]);
+      if (v.length >= 5 && c[c.length - 1][1] && c[c.length - 1][0] - c[0][0] <= Math.max(3.2, 7 * ((this.yoG || 0) + .15)) && v.reduce((p, q) => p + q, 0) / v.length >= .6 && Math.max(...v) >= .7) return true;
+      return (a.length === 3 && a.every(z => z[1]) && a[2][0] - a[0][0] >= .4 && net(a)) || (b.length === 5 && b[4][1] > 0 && b[4][0] - b[0][0] <= Math.max(2.5, 5 * ((this.yoG || 0) + .15)) && b.filter(z => z[1]).length >= 4 && net(b));
+    }
+    // Kahverengi O-ring: 3 bakış ≥ 0,55 ve en az biri ≥ 0,72; ya da 0,3 sn arayla 2 bakış ≥ 0,75. (Üçü de ≥ 0,7 isteniyordu; 14_36'da
+    // O-ring yalnız 27–29. sn'de görünüyor, bir oynatmada onay 32,5 sn'ye kaldı — kullanıcı 22.12.2026: "geç onay verdi".)
+    // Beş videoda takılmadan önceki en yüksek değer 0,69 (14_34 18,3 sn, çıplak piston).
+    kahveSaw() {
+      const n = this.yo?.kahve?.length ? (this.kahveNet || []).filter(z => z[0] >= this.yo.kahve[0]) : [], net = n.filter(z => z[1] >= .75);
+      return (this.yoloSaw('kahve', .5) && n.some(z => z[1] >= .72)) || (net.length >= 2 && net[net.length - 1][0] - net[0][0] >= .3);
+    }
     // ---- Teflonlar (21.12.2026, kullanıcı: "teflon kritik, eldiven yarın yeşil ya da siyah olabilir, gerekirse birden fazla kural") ----
     // Tam çözünürlüklü kesit (hi) üzerinde çalışır; 624 px karede ince teflon bandı kayboluyor. Kurallar (14_31 videosunda ölçüldü):
     //  1) Turkuaz piksel: B/R 1,28–1,8, G/R 1,1–1,45, doygunluk ≥ .15 (eldiven rengi kullanılmaz; yeşil eldivende B/R < 1,28).
@@ -137,6 +197,7 @@
     // Kanıt hands_* olarak verilir: yalnız hareket kanıtı sıra uyarısı doğurmaz.
     teflon(hi, t, srcW) {
       const r = this.teflonCore(hi, t, srcW), out = {inner_green: r.inner_green, outer_green: r.outer_green};
+      if (this.inY) out.yolo_inner_green = 1; if (this.outY) out.yolo_outer_green = 1;
       const dt = Math.min(.3, Math.max(0, t - (this.orT ?? t))); this.orT = t;
       // İşleme yalnız çalışma yeri tanınınca (aparat yuvası bulundu) ve eldeki piston yeşil karede izlenirken sayılır (6. video:
       // kamera başka yerde, aparat yok, piston yalnız taşınıyordu; eski program 9 sn'de iç O-ring onayı veriyordu).
@@ -147,8 +208,14 @@
       if (this.movAl === null) { this.orStart = null; return out; }
       // Öğrenme bittikten sonraki ilk 2 sn sayılmaz: çevrim başında piston ve yedek parçalar masaya bırakılıyor (14_33 1–4 sn).
       this.orStart ??= t; if (t - this.orStart < 2) return out;
+      const yoloOn = this.yoT !== undefined && t - this.yoT <= 3 && t >= this.yoT - 1;
       // İç O-ring 4,5 sn işlemeyle: O-ring pistona biraz takılınca (3,5 sn erken bulundu: 14_31'de 7,8 sn, takma 7–10 sn; kullanıcı 22.12.2026).
-      if (!this.ibDone && !this.inDone) { if (handledP) this.hIn = (this.hIn || 0) + dt; if (this.hIn >= 4.5) { this.ibDone = true; this.ibAt = t; } }
+      if (!this.ibDone && !this.inDone) { 
+        if (handledP) this.hIn = (this.hIn || 0) + dt;
+        const saw = this.yoloSaw('siyah', 1.5); // ayrıca hareket şartı yok: yavaş bilgisayarda görülen O-ringi engelliyordu
+        // YOLO bakıyorsa yalnız hareketle onay 8 sn işlemeye gecikir; bakmıyorsa eski 4,5 sn.
+        if (saw || this.hIn >= (yoloOn ? 8 : 4.5)) { this.ibDone = true; this.ibAt = t; this.ibY = saw; }
+      }
       // Dış kahverengi O-ring (22.12.2026, kullanıcı: "dış O-ringi çok hızlı onayladı" — 14_33'te 21,9 sn, takma 23–29 sn):
       // piston hep elde olduğu için süre saymak O-ringi görmüyordu. O-ring takılırken pistonun hareketi ~4 kat güçlenir
       // (hareketli alüminyum ≥ 25000; normal tutuşta 6000–15000). İç teflondan en az 3 sn sonra 1,5 sn güçlü takma hareketi → onay.
@@ -159,7 +226,9 @@
         if (handled) this.hAll = (this.hAll || 0) + dt;
         // Onay takma bitince (kullanıcı 22.12.2026: "hep erken onay verdi"): güçlü hareket başladıktan 3 sn sonra (O-ring pistona biraz takılınca; elde alınca değil).
         if (this.hOut >= 1.5) this.obPend ??= t;
-        if ((this.obPend !== undefined && t - this.obPend >= 3) || (t - this.inFirst >= 14 && this.hAll >= 10)) { this.obDone = true; this.obAt = t; }
+        const saw = this.kahveSaw();
+        // YOLO bakıyorsa yalnız hareketle onay gecikir (3 → 8 sn; 14 → 20 sn); O-ring görülünce hemen onay.
+        if (saw || (this.obPend !== undefined && t - this.obPend >= (yoloOn ? 8 : 3)) || (t - this.inFirst >= (yoloOn ? 20 : 14) && this.hAll >= 10)) { this.obDone = true; this.obAt = t; this.obY = saw; }
       }
       // Dış teflon kanıtı geldiğinde dış O-ring henüz onaylanmadıysa ve iç teflondan sonra pistonla en az 4 sn çalışıldıysa
       // O-ring o sırada takılmış sayılır; teflon kanıtı bir kare sonraya kalır (14_35: takmada güçlü hareket yoktu, 29,7 sn'de
@@ -168,8 +237,10 @@
       // İç teflon görüldüğünde iç O-ring henüz onaylanmadıysa ve pistonla en az 2 sn çalışıldıysa O-ring o sırada takılmış sayılır
       // (gerçek program 14_31: O-ring kaçınca teflon sıra uyarısı veriyor, bütün çevrim düşüyordu).
       if (out.inner_green > 0 && !this.ibDone && (this.hIn || 0) >= 2) { this.ibDone = true; this.ibAt = t; out.inner_green = 0; }
-      if (this.ibDone && t - this.ibAt < 1.2) { out.inner_black = .9; out.hands_inner_black = 1; }
-      if (this.obDone && t - this.obAt < 1.2) { out.outer_black = .9; out.hands_outer_black = 1; }
+      // Kanıt piston değişene kadar sürer (3 sn idi): bir oynatmada sıra kontrolü onu kaçırdı, iç siyah hiç onaylanmadı. hands_ kanıtı sıra
+      // uyarısı doğurmaz, zaten onaylanmış adımı da etkilemez.
+      if (this.ibDone) { out.inner_black = .9; out.hands_inner_black = 1; if (this.ibY) out.yolo_inner_black = 1; }
+      if (this.obDone) { out.outer_black = .9; out.hands_outer_black = 1; if (this.obY) out.yolo_outer_black = 1; }
       return out;
     }
     teflonCore(hi, t, srcW) {
@@ -317,23 +388,39 @@
       this.inHits ??= []; this.outHits ??= [];
       // Sıra bağlamı: iç teflon İLK doğrulandıktan sonraki 5 sn dış teflon sayılmaz (arada dış O-ring takılıyor; 14_31'de 15,8 sn'de
       // iç teflon takılırken eğik piston dış teflon gibi görünüyordu).
-      const I = keep(this.inHits, inner), O = keep(this.outHits, outer && !inner && t - (this.inFirst ?? -9) >= 5);
+      // Kahverengi O-ring YOLO ile görülüp onaylandıktan sonraki 3,5 sn dış teflon sayılmaz (gerçek program 14_31: 31,4 sn'de eğik
+      // tutulan pistondaki takılı İÇ teflon dış teflon sanıldı; teflon ele ancak 36. sn'de alınıyor). Videolarda bu ara 5–8 sn.
+      // Çevrimin ilk saniyelerinde (öğrenme + 2 sn) teflon sayılmaz: parçalar masaya konuyor (6. video 3,6 sn: yanlış iç teflon uyarısı).
+      if (!this.ibDone && !(this.orStart != null && t - this.orStart >= 2)) { inner = outer = false; }
+      const erken = this.obY && t - this.obAt < 3.5;
+      const I = keep(this.inHits, inner), O = keep(this.outHits, outer && !inner && !erken && t - (this.inFirst ?? -9) >= 5);
       // (Son iç isabet değil ilk doğrulama: takılı iç teflon dış O-ring takılırken de görünür, 14_34 21–24 sn; dış teflon 28–30 sn.)
+      // YOLO çalışıyorsa sırası gelen teflonu renk değil YOLO onaylar; renk yalnız gecikmeli yedektir.
+      let yI = I, yO = O, yolI = false, yolO = false;
+      if (this.yoEver) {
+        const taze = k => { const q = this.yo?.[k]; return !!q && q.length && t - q[q.length - 1] <= 1 + (this.yoG || 0); };
+        if (this.ibDone && !this.inDone) { if (I) this.renkI ??= t; yolI = this.tefSaw('ic') && taze('ic'); yI = yolI || (I && t - this.renkI >= 8); }
+        // Sırası gelmeden renkle görülen teflon da hemen sayılmaz: uzak ve eğik kamerada 20. sn'de çıplak piston dış teflon sanılıp sıra uyarısı ve
+        // erken kahverengi onayı veriyordu (14_35). 6 sn sürerse sayılır.
+        if (!this.obDone) { if (O) this.renkOn ??= t; yO = O && t - this.renkOn >= 6; }
+        if (!this.ibDone) { if (I) this.renkIn ??= t; yI = I && t - this.renkIn >= 4; }
+        if (this.obDone && this.inDone) { if (O) this.renkO ??= t; yolO = this.tefSaw('dis') && taze('dis'); yO = yolO || (O && t - this.renkO >= 6); }
+      }
       if (inner) this.inLast = t;
       // Ön kanıt kuralı: çevrimde iç teflon henüz doğrulanmadıysa dış teflon için daha güçlü kanıt istenir (2,5 sn içinde
       // 1,2 sn'ye yayılmış ≥ 5 isabet). Çevrim başında masaya bırakılan teflonlar (14_33 4,2 sn) kısa sürer; gerçek sıra
       // hatası (iç teflonsuz dış teflon takma) bastırarak 2–3 sn sürdüğü için yine yakalanır.
-      this.outLong ??= []; if (O) this.outLong.push(t); while (this.outLong.length && t - this.outLong[0] > 2.5) this.outLong.shift();
+      this.outLong ??= []; if (yO) this.outLong.push(t); while (this.outLong.length && t - this.outLong[0] > 2.5) this.outLong.shift();
       const strong = this.outLong.length >= 5 && t - this.outLong[0] >= 1.2;
-      if (I) { this.inAt = t; this.inDone = true; this.inFirst ??= t; } if (O && (this.inDone || strong)) this.outAt = t;
+      if (yI) { this.inAt = t; this.inDone = true; this.inFirst ??= t; if (yolI) this.inY = true; } if (yO && (this.inDone || strong)) { this.outAt = t; if (yolO) this.outY = true; }
       // Dış teflon kanıtı 0,8 sn tutulur: sıra kontrolü dış teflon için 0,5 sn'ye yayılmış 3 kare ister (14_34'te dış teflon
       // yalnız 29,6–30,3 sn görünüyor, piston yan duruyor).
-      return {inner_green: t - (this.inAt ?? -9) < .35 ? .9 : 0, outer_green: t - (this.outAt ?? -9) < .8 ? .9 : 0};
+      return {inner_green: t - (this.inAt ?? -9) < (this.inY ? .8 : .35) ? .9 : 0, outer_green: t - (this.outAt ?? -9) < .8 ? .9 : 0};
     }
     // Yeni piston (çevrim kendiliğinden yeniden başladı): aparat bilgisi ve yuva konumu kalır, teflon kanıtı sıfırlanır.
     // Ek aparat göstergesi de kapanır (önceki pistonun takılı ek aparatı yeni çevrimde sıra uyarısı vermesin); capDone kalır,
     // aparat boşalınca (APARAT ≥ 1 sn) sıfırlanır.
-    next() { this.orStart = null; this.ibDone = this.obDone = this.gapSeen = false; this.hIn = this.hOut = this.hAll = this.gap = 0; this.obPend = undefined; this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; this.pc = null; this.far = null; this.cMem = []; }
+    next() { this.yeniT = null; this.yo = null; this.tefBak = null; this.kahveNet = []; this.yoT = undefined; this.ibY = this.obY = this.inY = this.outY = false; this.renkI = this.renkO = this.renkOn = this.renkIn = undefined; this.orStart = null; this.ibDone = this.obDone = this.gapSeen = false; this.hIn = this.hOut = this.hAll = this.gap = 0; this.obPend = undefined; this.capOn = false; this.capFrom = null; this.inHits = []; this.outHits = []; this.inC = []; this.outC = []; this.inAt = this.outAt = this.inLast = this.inFirst = undefined; this.outLong = []; this.inDone = false; this.pc = null; this.far = null; this.cMem = []; }
     // ---- Yeşil odak karesi: eldeki piston ŞEKLİYLE bulunur (kullanıcı 22.12.2026: "renklerle değil şekillere odaklan;
     // masa düz zemin, piston yuvarlak") ----
     // 1) Daire: Hough çemberi, yarıçap aparat yuvasının 0,75–1,35 katı (kamera yaklaşsa/uzaklaşsa ölçek kendiliğinden).
@@ -418,6 +505,9 @@
         for (let i = 0; i < Math.min(c.cols, 12); i++) {
           const x = c.data32F[3 * i] * 2, y = c.data32F[3 * i + 1] * 2, r = c.data32F[3 * i + 2] * 2;
           if (this.c && Math.hypot(x - this.c.x, y - this.c.y) < 1.2 * R) continue;
+          // YOLO'nun masada kıpırdamadan durduğunu gördüğü piston yeşil kareye aday olmaz (14_36 16,7 sn: kare yedeğe atladı; kullanıcı:
+          // "masada bulunan diğer pistonlara odaklanmasın, 1 operasyonda en az 3 piston yapıyoruz").
+          if (this.yedek && t - this.yedek.t < 15 && this.yedek.l.some(q => Math.hypot(q[0] * W - x, q[1] * H - y) < .6 * R)) continue;
           let rv = 0, rn = 0, met = 0, hv = 0, hn = 0;
           for (let a = 0; a < 48; a++) { const q = px(x + Math.cos(a / 48 * 6.283) * r * .78, y + Math.sin(a / 48 * 6.283) * r * .78); if (q) { rv += q.v; rn++; if (q.v >= 105 && q.s < .18) met++; } }
           for (let a = 0; a <= 16; a++) { const q = a === 16 ? px(x, y) : px(x + Math.cos(a / 16 * 6.283) * r * .2, y + Math.sin(a / 16 * 6.283) * r * .2); if (q) { hv += q.v; hn++; } }
@@ -448,9 +538,18 @@
       const out = {loaded: 0, cap: 0, cw: 0, ccw: 0};
       // Bitmiş piston aparattan çıkıp masaya konurken teflonları görünür; yeni çevrimde sırasız teflon sayılmasın diye
       // aparat boşaldıktan sonra 6 sn teflon kanıtı alınmaz (sabitlik haritası yine güncellenir).
+      // Yeni çevrimin ilk 5 sn'sinde ve aparat boşaldıktan sonraki 6 sn'de onay verilmez (app.js de saymaz). Bu sürede toplanan görülmeler atılır,
+      // yoksa hızlı operatörün taktığı O-ring o arada "onaylandı" sayılıp hiç bildirilmiyor, çevrim kilitleniyordu (hakem 23.12.2026).
+      // Parça pistonda durduğu için süre bitince yeniden görülür. Süre başlamadan hemen önce verilen onay süre sonuna taşınır.
+      if (this.yeniT === null) { this.yeniT = t; this.quietUntil = Math.max(this.quietUntil ?? -9, t + 5); }
+      if (t < (this.quietUntil ?? -9)) {
+        this.yo = null; this.tefBak = null; this.kahveNet = []; this.inHits = []; this.outHits = []; this.outLong = []; this.renkI = this.renkO = this.renkOn = this.renkIn = undefined; this.obPend = undefined; this.hOut = 0;
+        if (!this.ibDone) this.hIn = 0;
+        for (const k of ['ibAt', 'obAt', 'inAt', 'outAt']) if (this[k] !== undefined && t - this[k] < .8) this[k] = t;
+      }
       if (hi) { const tf = this.teflon(hi, t, src.cols); if (t >= (this.quietUntil ?? -9)) Object.assign(out, tf); }
       if (globalThis.__TDBG) { out.tdbg = (hi ? "H" + hi.w + (this.stat ? "S" + this.snaps.length : "-") : "noH") + " " + (this.tdbg || []).join(" "); this.tdbg = []; }
-      if (!this.c || (t - this.lastCal > 1 && this.state !== 'EL')) { if (t - this.lastCal > .3) { this.lastCal = t; this.calibrate(src, t); } }
+      if (!this.c || (t - this.lastCal > (this.cFrom === 'd' ? 1 : .5) && !(this.state === 'EL' && (this.cFrom === 'd' || this.loadedSeen)))) { if (t - this.lastCal > .3) { this.lastCal = t; this.calibrate(src, t); } }
       if (!this.loadedSeen) this.pistonFind(src, t);
       const pcBox = () => { const q = this.pc, r = q.r * 1.4; return [(q.x - r) / src.cols, (q.y - r) / src.rows, 2 * r / src.cols, 2 * r / src.rows]; };
       if (!this.c) { if (this.pc && t - this.pc.t <= 1.2) out.box = pcBox(); return out; }
@@ -480,14 +579,17 @@
       // Dönüş: eldiven ekseninin açısı (görüntüde saat yönü = üstten bakınca sağa).
       if (this.capOn && axis !== null) {
         // Kare başına en çok 45° (30° idi: gerçek programda kareler düzensiz, hızlı dönüş atılıyordu — 14_31 bir turda sola dönüş kaçtı).
-        if (this.prevA !== null) { let da = axis - this.prevA; while (da > 90) da -= 180; while (da < -90) da += 180; if (Math.abs(da) < 45) this.cum += da; }
+        if (this.prevA !== null) { let da = axis - this.prevA; while (da > 90) da -= 180; while (da < -90) da += 180; // Kareler seyrekse (> 0,14 sn; yavaş bilgisayar) 65°: hızlı dönüş iki kare arasında 45°'yi geçiyor.
+          if (Math.abs(da) < (t - (this.turnT ?? -9) > .14 ? 65 : 45)) this.cum += da; }
         this.prevA = axis;
         this.lo = Math.min(this.lo, this.cum); this.hi = Math.max(this.hi, this.cum);
-        // Tek karelik sıçrama sayılmaz: iki ardışık karede ≥30°.
-        this.cwHits = this.cum - this.lo >= 30 ? this.cwHits + 1 : 0;
-        this.ccwHits = this.hi - this.cum >= 30 ? this.ccwHits + 1 : 0;
-        if (this.cwHits >= 2) { this.cwAt = t; this.lo = this.cum; }
-        if (this.ccwHits >= 2) { this.ccwAt = t; this.hi = this.cum; }
+        // Tek karelik sıçrama sayılmaz: ardışık iki karenin birinde ≥30°, diğerinde ≥20°. (İkisinde de 30° isteniyordu; saniyede
+        // 5 kareye düşen bilgisayarda dönüşün tepesi tek kareye sığıyor, 25 denemenin 6'sında dönüş kaçıyordu — 22.12.2026.)
+        const a = this.cum - this.lo, b = this.hi - this.cum, yakin = t - (this.turnT ?? -9) <= .6;
+        const cwOk = yakin && Math.max(a, this.cwHits) >= 30 && Math.min(a, this.cwHits) >= 20, ccwOk = yakin && Math.max(b, this.ccwHits) >= 30 && Math.min(b, this.ccwHits) >= 20;
+        this.cwHits = a; this.ccwHits = b; this.turnT = t;
+        if (cwOk) { this.cwAt = t; this.lo = this.cum; this.cwHits = 0; }
+        if (ccwOk) { this.ccwAt = t; this.hi = this.cum; this.ccwHits = 0; }
       }
       out.loaded = loadedNow ? .9 : 0;
       out.cap = this.capOn ? .9 : 0;

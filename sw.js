@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-22.18';
+const VERSION = '2026-12-23.1';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 
@@ -34,11 +34,17 @@ const OPTIONAL = [
   'manifest.webmanifest',
   'icon-192.png',
   'icon-512.png',
-  'apple-touch-icon.png'
+  'apple-touch-icon.png',
+  'yolo.js',
+  'yolo/ort.js',
+  'yolo/ort-yardimci.js',
+  'yolo/ort.wasm',
+  'yolo/oring.onnx',
+  'yolo/teflon.onnx'
 ];
 
 const NETWORK_TIMEOUT_MS = 4000;
-const RUNTIME_EXT = /\.(?:html|css|js|mjs|json|webmanifest|png|svg|ico|wasm|mp3|wav|ogg)$/i;
+const RUNTIME_EXT = /\.(?:html|css|js|mjs|json|webmanifest|png|svg|ico|wasm|onnx|mp3|wav|ogg)$/i;
 
 const scopeUrl = new URL(self.registration.scope);
 const abs = (p) => new URL(p, scopeUrl).href;

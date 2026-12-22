@@ -43,7 +43,7 @@
       this.start = this.changed = 0;
       this.last = this.occluded = this.last_turn = this.finished_at = null;
       this.done = this.frozen = false;
-      this.teflon_last = null;
+      this.teflon_last = null; this.teflon_first = null; this.teflon_yolo = 0;
       this.hands_times = [];
     }
 
@@ -70,7 +70,8 @@
       this.changed = t;
       // Üstten kamerada O-ringler hareketle doğrulanır (parça görülmez); kayıtta ayrıca belirtilir.
       const motion = this.mode === "top" && (key === "inner_black" || key === "outer_black");
-      this.event(t, "step", key, label[key] + (motion ? " (hareketle doğrulandı)" : ""), {score: round(scores[key]), ...(motion ? {kanit: "hareket"} : {})});
+      const seen = !!scores["yolo_" + key];
+      this.event(t, "step", key, label[key] + (seen ? " (YOLO ile görüldü)" : motion ? " (hareketle doğrulandı)" : ""), {score: round(scores[key]), ...(motion || seen ? {kanit: seen ? "yolo" : "hareket"} : {})});
       for (const k of this.steps) this.samples[k].length = 0;
       if (!this.remaining().length) this.finished_at = t;
     }
@@ -83,7 +84,7 @@
       if (this.done || !allowed) return false;
       this.found[key] = round(t);
       this.changed = t;
-      if (key === "outer_green") this.teflon_last = null;
+      if (key === "outer_green") { this.teflon_last = null; this.teflon_first = null; this.teflon_yolo = 0; }
       // Elle onaylanan dönüş de son dönüş sayılır; yoksa hemen "takipten çıktı" alarmı geliyordu (inceleme 20.12.2026).
       if (directions.includes(key)) this.last_turn = t;
       this.event(t, "manual", key, "Elle onaylandı (şifreli) · " + label[key]);
@@ -167,9 +168,14 @@
       // değiştiği için sabit süre yok: teflon görüldükçe takma sürüyor sayılır; teflon 1 sn görünmeyince
       // (operatör pistonu bıraktı / aparata götürdü) iş bitmiş sayılır ve son görüldüğü anla onaylanır.
       if (next === "outer_green") {
-        if (hot.has(next)) { this.teflon_last = t; return; }
+        if (hot.has(next)) {
+          this.teflon_last = t; this.teflon_first ??= t;
+          // YOLO teflonu piston üzerinde 4 sn boyunca gördüyse takılmıştır: takılı teflon aparata kadar görünür, onay o kadar geç kalmasın.
+          if (scores.yolo_outer_green) { this.teflon_yolo = 1; if (t - this.teflon_first >= 4) this.confirm(next, t, scores); }
+          return;
+        }
         if (this.teflon_last !== null && t - this.teflon_last >= 1) {
-          this.confirm(next, this.teflon_last, {outer_green: .65});
+          this.confirm(next, this.teflon_last, {outer_green: .65, yolo_outer_green: this.teflon_yolo});
           return;
         }
       }
@@ -195,7 +201,7 @@
     close(t, cause = "Çevrim sonu") {
       if (this.done) return;
       // Video ya da çevrim teflon takılırken biterse görülen teflon onaylanır.
-      if (this.teflon_last !== null && this.remaining()[0] === "outer_green") this.confirm("outer_green", this.teflon_last, {outer_green: .65});
+      if (this.teflon_last !== null && this.remaining()[0] === "outer_green") this.confirm("outer_green", this.teflon_last, {outer_green: .65, yolo_outer_green: this.teflon_yolo});
       this.done = true;
       const missing = this.missing();
       if (!missing.length) {

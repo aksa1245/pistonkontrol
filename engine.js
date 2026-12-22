@@ -75,6 +75,7 @@ onmessage=({data:d})=>{
     if(d.kind==='dbg'){globalThis.__TDBG=true;return}
     if(d.kind==='start'){reset(d.mode,d.view,d.next);sharpen=!!d.sharpen;return}
     if(d.kind==='stop'){fixture?.destroy();fixture=seat=rings=zoomRings=scene=old=held=pend=ust=null;return}
+    if(d.kind==='yolo'){ust?.yolo(d);return}
     if(d.kind!=='frame'||!scene)return;
     const t0=performance.now(),{w,h,t,id}=d,bytes=new Uint8ClampedArray(d.rgba);
     const {blocked,frozen}=health(bytes,w,h,t);
