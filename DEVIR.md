@@ -291,6 +291,8 @@ Sonuç (0,1 sn adım):
 - **Duran piston (`yoloDuruyor`):** yeri 2–12 sn önceki görüntüyle aynıysa (320×180 gri, fark ≤ 5) yedektir. Ölçüm: eldeki ≥ 9,5, yedek 1–7.
 - **İç teflon ek yolları (`tefSaw`):** son 7 bakışın 5'i ya da 6 sn'de 5 net bakış. Renk kuralı sırası gelmeden hemen sayılmaz (iç 4 sn, dış 6 sn sürmeli).
 - **O-ring kanıtı** piston değişene kadar gönderilir. **Uzak/yakın kamera:** yuva 3 sn tanınamazsa ölçülen ölçekle de denenir (`kAra`).
+- **Hep üstte (2026-12-23.2):** `baslat.ps1` pencereyi açınca gizli `kurulum/ustte.ps1` çalışır; saniyede bir pencereyi en üste alır (odağı almaz), ilk
+  açılışta sağ yarıya yerleştirir (`%LOCALAPPDATA%\PistonKontrol\ustte.txt` varsa yerleştirmez), pencere kapanınca biter.
 - **Kare hızı alarmı** üstten kamerada 2 kare/sn altında verilir (3 idi); 2,2 kat yavaş denemede bütün adımlar doğru çıktı.
 - **YOLO çökerse** eski kurallar devreye girer, 5 sn sonra yeniden açılır (en çok 3 kez).
 - **Aparat yuvası (`ust.js` `calOne`):** yuva tanınana kadar 0,5 sn'de bir ölçülür, son ölçümün çevresindeki 3 tutarlı ölçüm yeter

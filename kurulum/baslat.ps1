@@ -62,7 +62,12 @@ $adaylar = @(
   (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
 )
 $tarayici = $adaylar | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-if ($tarayici) { Start-Process -FilePath $tarayici -ArgumentList $Ayar }
+if ($tarayici) {
+  Start-Process -FilePath $tarayici -ArgumentList $Ayar
+  # Pencereyi diğer programların üstünde tutan yardımcı (çalışamazsa program yine normal açılır).
+  $ustte = Join-Path $PSScriptRoot 'ustte.ps1'
+  if (Test-Path -LiteralPath $ustte) { Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ustte + '"')) }
+}
 else {
   Start-Process $Url
   Mesaj "Edge ya da Chrome bulunamadı; program varsayılan tarayıcıda açıldı.`n`nBu tarayıcıda yüz gizleme ve arka planda çalışma garanti değildir. Bilgisayara Microsoft Edge kurulması önerilir."

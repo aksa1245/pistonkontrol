@@ -10,6 +10,7 @@ New-Item -ItemType Directory -Force (Join-Path $prog 'yolo') | Out-Null
 Copy-Item -Force (Join-Path $Kaynak 'yolo\*') (Join-Path $prog 'yolo')
 Copy-Item -Force (Join-Path $PSScriptRoot 'sunucu.ps1') $Hedef
 Copy-Item -Force (Join-Path $PSScriptRoot 'baslat.ps1') $Hedef
+Copy-Item -Force (Join-Path $PSScriptRoot 'ustte.ps1') $Hedef
 Copy-Item -Force (Join-Path $PSScriptRoot 'PistonKontrol.bat') $Hedef
 Copy-Item -Force (Join-Path $PSScriptRoot 'BENIOKU.txt') $Hedef
 # Lamba ayarı yerinde doldurulmuşsa üzerine yazılmaz.

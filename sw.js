@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-23.1';
+const VERSION = '2026-12-23.2';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 

@@ -11,6 +11,11 @@ KURULUM
 2. İlk açılışta kamera izni sorulur: "İzin ver" deyin.
 3. "Kamerayı başlat" ile çevrimi başlatın, bitince "Çevrimi bitir"e basın.
 
+BAŞKA PROGRAMLA BİRLİKTE (HEP ÜSTTE)
+- PistonKontrol penceresi diğer programların hep üstünde durur; öbür programda yazı yazmanıza engel olmaz.
+- İlk açılışta ekranın sağ yarısına yerleşir. Pencereyi istediğiniz yere taşıyıp boyutlandırabilirsiniz.
+- Bir süre görünmesin isterseniz "_" ile küçültün; analiz ve kayıt sürer. Tam ekran yaparsanız öbür programı kapatır.
+
 KAYITLAR
 - Canlı kamera görüntüsü otomatik kaydedilir, masaüstündeki "PistonKontrol-Kayitlar" klasörüne.
 - Kayıt 2 saniyede bir diske yazılır: elektrik kesilse ya da program kapansa en çok birkaç saniye kaybolur.
