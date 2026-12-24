@@ -297,5 +297,54 @@ Sonuç (0,1 sn adım):
 - **YOLO çökerse** eski kurallar devreye girer, 5 sn sonra yeniden açılır (en çok 3 kez).
 - **Aparat yuvası (`ust.js` `calOne`):** yuva tanınana kadar 0,5 sn'de bir ölçülür, son ölçümün çevresindeki 3 tutarlı ölçüm yeter
   (14_31'de aparat 59. sn'de konuyor; bir oynatmada piston girmeden tanınamadı, 4/8'de kaldı).
-- **Bilinen sınır:** yedek kural yüzünden hiç takılmayan bir O-ring hareketle onaylanabilir. Atlanmış O-ring videosu yok.
+- **Atlanan operasyon (2026-12-24.2, kullanıcı: "operasyon atladığımızda programımız uyarı vermiyor"):** fabrika kayıtları 13_23–13_26'da siyah
+  O-ring atlandı; program onu "hareketle" ya da "teflon göründü, demek ki takıldı" kuralıyla onaylıyordu, YOLO da iç teflonu siyah O-ring sanıyordu.
+  - **Ayırıcı (`yolo/ayirici.onnx`, 2,7 MB):** her bakışta eldeki pistonun 224x224 kesitine bakıp o an takılanı söyler (hiçbiri, siyah, iç teflon,
+    kahverengi, dış teflon). `yolo.js` piston kutusuna ekler, `app.js` `ay` olarak iletir, `ust.js` `ayBak/ayGor/ayBaskin/tefAy` kullanır.
+  - Ayırıcı varken O-ring yalnız görülünce onaylanır; hareketle ve varsayımla onay kapalıdır. Ayırıcı yüklenmezse eski kurallar aynen sürer.
+  - **Uyarılar (`sequence.js`):** sırası gelmemiş parça 1,2 sn boyunca görülürse (`atla_*`); eksik parçayla aparata konunca (`eksik_aparat`, aparat o çevrimde
+    önce boş görülmüşse); ek aparat/dönüş yapılmadan aparattan çıkınca (`erken_cikti`). Atlanan adım görülene kadar sonraki adıma geçilmez.
+  - **Geriye bakış (`atlandi`, `birikti`):** uyarıdan önce bekleyen parça son bakışlarda gerçekten görülmüş mü diye bakılır (en az 3 net bakış, kahverengide 4; 1,2 sn);
+    görülmüşse uyarı yerine onay verilir. Ölçüm: atlanan parçada 0–2, takılan parçada 5–41 net bakış. Uyarı bir kez çaldıysa geriye bakış kapanır.
+    Yalnız bir önceki parçanın 3. net bakışından sonrası sayılır (`sonra`): 14_33'te siyah takılırken gelen iki anlık "kahverengi" benzetmesi, atlanan
+    kahverengiyi uyarısız onaylatıyordu. 254 normal montajda bu sınır hiçbir onayı kaybettirmedi.
+  - Dış teflon da geriye bakışla onaylanır (`kesin_outer_green`): piston aparata konunca, teflonu iki model de görmüşse. Kahverengi onayında ayırıcı
+    ortalaması ≥ .7 istenir (22.12 14_03: YOLO tek başına 20 sn erken onaylıyordu).
+  - **Erken onay (kullanıcı: "erken onaylara özellikle dikkat et"):** teflonun ilk onayı için son bakışların en az yarısı net olmalı ve 2 net bakış
+    gerekir (`tefNet`; 22.12 14_08'de iç teflon ele alınmadan 5 sn önce onaylanmıştı). Kahverengi yalnız sarkarken onaylanmaz: halkanın yuvaya
+    oturduğu en az bir bakış istenir (`oturdu`: kutu örtüşmesi ≥ .55; sarkarken .1–.5, oturunca .6–.98). Yalnız ayırıcıyla onay 9 bakış / 4,5 sn sürer.
+    Siyah için ek yol (`siyahNet`): O-ring modeli siyahı 4 sn'de 3 kez ≥ .7 görmüş, aynı sürede bakan teflon modeli hiçbir şey görmemişse onaylanır
+    (14_31'de ayırıcı siyahla iç teflonu karıştırıyor). Bütün kayıtlarda 0 yanlış; atlama kayıtlarında teflon modeli teflonu hep görüyor.
+  - **Odak kayması (23.12 13_12: kare 2 sn eldiven ve beyaz tutucuda; 13_13: 2 sn yandaki yedekte):** iki yönlü düzeltme.
+    `app.js` `yoloBos`: karenin yerinde piston yoksa bir bakış karede, bir bakış pistonun son görüldüğü yerde yapılır; kare yeni yere geçtiyse önce oraya.
+    `ust.js` `yerBak`: YOLO'nun elde gördüğü piston iki bakış üst üste kareden 1,2 yarıçap uzakta, yeri değişiyor ve içinde metal hareket ediyorsa,
+    karenin kendi yeri de durgunsa kare ona taşınır. YOLO'yu koşulsuz izletmek denendi, kötüydü (14_36'da kare yedeğe gitti, iç teflon kaçtı).
+    `app.js` `yoloHic`: izlenen piston en az iki bakıştır yerinde duruyor (20 piksel pay) ve ayırıcı "hiçbiri" diyorsa (puan toplamı ≥ 1,1) o masadaki yedektir, kare başka yerdeyse kareye
+    dönülür (13_13 17. sn, 14_36 12. sn). İzlenen piston yedek çıkınca yeri geçmişten silinir, ilk arama başka yerde yapılır.
+    Geniş bakış (iki kat uzaktan bütün masa) 24.12'de denendi, GERİ ALINDI: yakın bakışların yerini yedi, 22.12 14_12'de dış teflon iki kez kaçtı.
+  - **Uyarı her yeni parçada yeniden çalar** (`order_<beklenen>_<takılan>`) ve yalnız gerçekten atlananları yazar: `takilan`, ayırıcının geriye
+    bakışta takıldığını gördüğü `gor_<parça>` ile doldurulur (13_24'te kahverengi takılmış, yalnız siyah atlanmıştı).
+  - **Ek aparat yeniden aranır (`capCyc`, `dondu`):** elle bastırma ek aparat sanılıp piston yeniden açık görünürse ve hiç dönüş sayılmadıysa
+    (22.12 14_12); yoksa gerçek ek aparatla yapılan dönüşler sayılmıyordu.
+  - **Denemeler:** gerçek atlama 4 kayıt (13_23–13_26), videodan bölüm kesilerek 13 atlama (iç teflon, kahverengi, dış teflon, siyah, ek aparat, dönüş).
+    Eldivensiz çalışma hedef değildir (kullanıcı kararı 23.12.2026).
+  - **24.2 son deneme turu:** 19 tam montaj 8/8, 57 halka onayının hiçbiri erken değil; eldiven, açı, yakınlık 17/17. Atlama ve yanlış parça: 228 denemenin
+    210'u temiz. Kalan 18'in 17'si düzenekten (22.12'nin 202 numaralı kaydında gerçekten ikinci takış var; kesilen parça sonradan pistonda görünüyor; aparat kesikten sonra
+    1–2 sn görünüyor). Gerçek hata 1: 14_35'te iç teflonun yerine dış teflon takılınca iç teflon onaylandı (kahverengi eksik diye kırmızı uyarı zaten çalmıştı).
+    Siyaha boyanmış eldivende 14_34'te sağa dönüş 3 sn erken. Dönüş 6 sn içinde tamamlanmazsa çevrim kilitlenir (`frozen`), elle onay ya da yeni çevrim gerekir.
+  - **Erken onay nasıl denetlenir:** her kayıtta parçanın pistona ilk oturduğu an görüntüden okunur (`D:\PistonYOLO\is\gercek.json`), program gerçek
+    hızda oynatılır, onay anları `erken.py` ile karşılaştırılır; onay çevresindeki 12 kare de şerit olarak kaydedilir. "8/8" tek başına yetmez.
+    Ayırıcı her kayıtta o kaydı hiç görmemiş haliyle denenir.
+  - **Dönüş ölçümü yeniden yazıldı (24.12, `elKutup`/`donAci`):** eski eksen yöntemi fabrika kamerasında (soluk renkler) dönüşleri kaçırıyor, bazen çevirmeden
+    önce ya da ters yönde onaylıyordu (22.12 14_05, 23.12 13_27). Şimdi yuvanın çevresi kutupsal açılıp önceki kareye göre kaç derece kaydığı bulunur; 1,6 sn'de
+    aynı yöne en az 2 adımda 36° gerekir. **Renge bakmaz:** el, el yokken alınan referanstan farklı görünen yerdir. İlk hâli doygun renge bakıyordu ve siyah
+    eldivende bütün dönüşleri kaçırıyordu (eldiven denemesi yakaladı; dönüşte bir şey değişirse `_cesit` denemesi mutlaka koşulmalı). Elin kapladığı yer bir adımda
+    %15'ten çok değişirse (el geliyor ya da çekiliyor) sayım baştan başlar; dönüşlerin toplam oturma kazancı ≥ .08 olmalı.
+    Denendi, GERİ ALINDI: ek aparat çıkarken 24–36° arasında kalan öbür yönü de saymak. Kaçan dönüşü 36'dan 16'ya indiriyor (yaklaşık 1890 denemede) ama
+    atlanan yönü yanlış onaylama oranını %8,3'ten %11,3'e çıkarıyor (`donus_yar20.py`). Bilinen sınır: bir yön hiç yapılmazsa el hareketi 14_35, 14_34,
+    203 ve 209 numaralı denemelerde bazen o yön sayılabiliyor; çok hızlı çevirme de bazen kaçıp uyarı veriyor.
+  - `tefKesin` (ust.js): teflon kameraya yalnız 1–2 sn göründüyse iki çok emin bakış (ayırıcı ≥ .97, YOLO ≥ .5, parça pistonun üstünde) yeter; onay iç
+    teflonda 1,2 sn, dış teflonda 2,5 sn bekletilir. Kayıtlı 100'den çok oynatmada 0 erken onay.
+  - Sırasız parça şüphesinde (ayırıcı ≥ .7; daha düşüğü 14_31'de siyahın bakışlarını yarıya indirip kaçırttı) sonraki bakış o parçanın modeliyle yapılır (`yoloKusku`). Kurallar kare sayısına değil süreye bağlıdır.
+  - Şifreyle elle onay artık `ust.js`'e de bildirilir (`onay`); önce sonraki parça hiç aranmıyordu.
 - **Eğitim verisi ve betikler** geliştirme bilgisayarında: `YOLO-Veri` ve `D:\PistonYOLO\is` (`yakin.py` eğitir, `cevir_yakin.py` çevirir). Depoya konmaz.

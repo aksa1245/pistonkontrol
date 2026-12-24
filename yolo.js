@@ -4,7 +4,7 @@
 // Modeller yolo/oring.onnx ve yolo/teflon.onnx (YOLOX, Apache 2.0) ONNX Runtime Web (MIT) ile bu bilgisayarda çalışır. Görüntü dışarı gitmez.
 // Analiz motorundan ayrı çalışır; YOLO yüklenemezse program eski hareket kurallarıyla sürer.
 const TW=416,TH=352,ESIK=.3;
-let oturum=null,teflon=null;const girdi=new Float32Array(3*TW*TH),izgara=[];
+let oturum=null,teflon=null,ayir=null;const girdi=new Float32Array(3*TW*TH),izgara=[];
 for(const s of [8,16,32])for(let y=0;y<TH/s;y++)for(let x=0;x<TW/s;x++)izgara.push([x,y,s]);
 async function yukle(){
   importScripts('yolo/ort.js');
@@ -14,9 +14,20 @@ async function yukle(){
   ort.env.wasm.wasmBinary=await w.arrayBuffer();
   oturum=await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()),{executionProviders:['wasm']});
   teflon=await ort.InferenceSession.create(new Uint8Array(await f.arrayBuffer()),{executionProviders:['wasm']});
+  // Ayırıcı (23.12.2026): "şu an takılan hangi parça" sorusunu ayrıca yanıtlar. Yüklenemezse program onsuz, eski kurallarla sürer.
+  try{const a=await fetch('yolo/ayirici.onnx');if(a.ok)ayir=await ort.InferenceSession.create(new Uint8Array(await a.arrayBuffer()),{executionProviders:['wasm']})}catch(e){ayir=null}
   postMessage({kind:'ready'});
 }
 const hazir=yukle().catch(e=>postMessage({kind:'failed',detail:String(e?.message||e).slice(0,160)}));
+// Piston kutusunun çevresi (224x224) ayırıcıya verilir; sonuç [hiçbiri, siyah, iç teflon, kahverengi, dış teflon] olasılıklarıdır.
+const AK=224,kesit=new Float32Array(3*AK*AK);
+async function parcaBak(a){
+  const x0=Math.round((a[2]+a[4])/2-AK/2),y0=Math.round((a[3]+a[5])/2-AK/2),n=TW*TH;kesit.fill(114);
+  for(let y=Math.max(0,-y0);y<AK&&y+y0<TH;y++)for(let x=Math.max(0,-x0);x<AK&&x+x0<TW;x++){
+    const i=y*AK+x,j=(y+y0)*TW+x+x0;kesit[i]=girdi[j];kesit[AK*AK+i]=girdi[n+j];kesit[2*AK*AK+i]=girdi[2*n+j]}
+  const o=(await ayir.run({g:new ort.Tensor('float32',kesit,[1,3,AK,AK])})).c.data,m=Math.max(...o),e=Array.from(o,v=>Math.exp(v-m)),t=e.reduce((p,q)=>p+q,0);
+  return e.map(v=>v/t);
+}
 const kesisim=(a,b)=>Math.max(0,Math.min(a[4],b[4])-Math.max(a[2],b[2]))*Math.max(0,Math.min(a[5],b[5])-Math.max(a[3],b[3]));
 const alan=a=>(a[4]-a[2])*(a[5]-a[3]);
 onmessage=async({data:d})=>{
@@ -33,6 +44,7 @@ onmessage=async({data:d})=>{
     }
     ham.sort((a,b)=>b[1]-a[1]);const son=[];
     for(const a of ham)if(!son.some(b=>b[0]===a[0]&&kesisim(a,b)/(alan(a)+alan(b)-kesisim(a,b))>.5))son.push(a);
+    if(ayir)for(const a of son.filter(q=>q[0]===2&&q[1]>=.4).sort((p,q)=>Math.hypot(p[2]+p[4]-TW,p[3]+p[5]-TH)-Math.hypot(q[2]+q[4]-TW,q[3]+q[5]-TH)).slice(0,2))a.push(await parcaBak(a));
     postMessage({kind:'gordu',id:d.id,model:d.model,t:d.t,kes:d.kes,list:son,ms:Math.round(performance.now()-t0)});
   }catch(e){postMessage({kind:'error',id:d.id,detail:String(e?.message||e).slice(0,160)})}
 };

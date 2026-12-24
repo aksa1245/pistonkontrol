@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-23.2';
+const VERSION = '2026-12-24.2';
 const PREFIX = 'pistonkontrol-';
 const CACHE = PREFIX + VERSION;
 
@@ -40,7 +40,8 @@ const OPTIONAL = [
   'yolo/ort-yardimci.js',
   'yolo/ort.wasm',
   'yolo/oring.onnx',
-  'yolo/teflon.onnx'
+  'yolo/teflon.onnx',
+  'yolo/ayirici.onnx'
 ];
 
 const NETWORK_TIMEOUT_MS = 4000;

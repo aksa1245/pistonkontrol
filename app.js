@@ -175,7 +175,7 @@ $('pinForm').onsubmit=async e=>{
   }
   $('pinD').close();
   if(pinMode==='confirm'||pinMode==='create-confirm'){
-    if(source&&seq.manual(pinKey,frameTime))render();else warn('Adım onaylanamadı: çevrim bitmiş ya da adım sırası değişmiş.');
+    if(source&&seq.manual(pinKey,frameTime)){worker?.postMessage({kind:'onay',k:pinKey,t:frameTime});render()}else warn('Adım onaylanamadı: çevrim bitmiş ya da adım sırası değişmiş.');
   }else warn('Elle onay şifresi kaydedildi.');
 };
 // Liste saniyede birkaç kez yeniden çizildiği için düğmeye basış pointerdown ile yakalanır.
@@ -500,7 +500,7 @@ function pistonTag(){$('tag').textContent=(source==='file'?'Video analizi':rec?'
 function release(){
   clearTimeout(timer);clearInterval(watchdog);processing=false;pendingEnd=false;
   if(stream){stream.getTracks().forEach(k=>{k.onended=null;k.stop()});stream=null}
-  yoloC=yoloIz=yoloKare=null;yoloSonKare=null;yoloPark=[];yoloOnce=[];yoloGecmis=[];yoloGecen=[];yoloKucuk=null;yoloBox=-9;feed.onended=feed.onerror=feed.onloadeddata=feed.onresize=null;wide=false;show();
+  yoloC=yoloIz=yoloKare=yoloBos=yoloHicYer=null;yoloHic=0;yoloSonKare=null;yoloPark=[];yoloOnce=[];yoloGecmis=[];yoloGecen=[];yoloKucuk=null;yoloBox=-9;feed.onended=feed.onerror=feed.onloadeddata=feed.onresize=null;wide=false;show();
   feed.pause();feed.srcObject=null;feed.removeAttribute('src');feed.load();
   if(url){URL.revokeObjectURL(url);url=null}
   lock?.release().catch(()=>{});lock=null;
@@ -543,7 +543,7 @@ function failEngine(){
 //  - 3 sn yerinden kıpırdamayan piston tezgâhtaki yedektir (yoloPark). Zaten o izlenmiyorsa seçilmez; izleniyorsa ve yakında
 //    gerçekten hareket eden bir piston varsa ona geçilir. Kadrajın kenarında kesilen pistonun yalnız kesilmeyen kenarları karşılaştırılır.
 //  - Yeşil kare yeni bir yere geçtiyse (yoloKare) başlangıç noktası odur; eski yerinde bekleyen kare izlemeyi bozmaz.
-let yoloIz=null,yoloPark=[],yoloOnce=[],yoloKare=null,yoloSonKare=null,yoloGecmis=[],yoloAra=0,yoloTur=0,yoloSn=.25;
+let yoloIz=null,yoloPark=[],yoloOnce=[],yoloKare=null,yoloSonKare=null,yoloGecmis=[],yoloAra=0,yoloTur=0,yoloBos=null,yoloBosTur=0,yoloHic=0,yoloHicYer=null,yoloSn=.25;
 // Uzaklık sınırları 1280 piksel genişliğe göre yazıldı; kamera başka çözünürlük verirse ölçeklenir. yoloSn: son bakış kaç saniye sürdü.
 const yoloPx=()=>(feed.videoWidth||1280)/1280;
 //  - Kare masadaki yedeğe atlarsa uyulmaz (yoloKareGeldi). Piston kaybolursa ya da izlenen piston 3 sn kıpırdamazsa çevre taranır (yoloMerkez).
@@ -575,9 +575,15 @@ function yoloKareGeldi(c){
   const yeni=!yoloSonKare||Math.hypot(c.x-yoloSonKare.x,c.y-yoloSonKare.y)>=3*yoloPx();yoloSonKare={x:c.x,y:c.y};
   if(!yoloC){yoloC=c;return}
   if(!yeni||yedekMi(c))return;
-  if(!yoloIz||yoloIz.park||c.t-yoloIz.t>Math.max(.8,2*yoloSn+.4)||Math.hypot(c.x-yoloIz.x,c.y-yoloIz.y)<150*yoloPx()){yoloKare=c;yoloC=c}
+  // Kare başka yerdeyken izlenen piston en az iki bakıştır yerinde ve boşsa o masadaki yedektir; kareye dönülür (14_36 12. sn, 13_13 11. ve 17. sn).
+  if(!yoloIz||yoloIz.park||yoloHic>=1.1||c.t-yoloIz.t>Math.max(.8,2*yoloSn+.4)||Math.hypot(c.x-yoloIz.x,c.y-yoloIz.y)<150*yoloPx()){yoloKare=c;yoloC=c}
 }
+const yoloKareBos=k=>!!yoloBos&&!!k&&Math.hypot(k.x-yoloBos.x,k.y-yoloBos.y)<60*yoloPx();
 function yoloMerkez(t){
+  // Kare eldivene ya da aparata kaydıysa orada piston görülmez (yoloBos): bir bakış karede, bir bakış pistonun son görüldüğü yerde yapılır
+  // (13_12 kaydı 20,5 sn). Kare yeni bir yere geçtiyse önce oraya bakılır (13_18 kaydı 17,8 sn).
+  const s0=yoloGecmis[yoloGecmis.length-1],y0=yoloPx();
+  if(yoloKare&&s0&&yoloKareBos(yoloKare)&&Math.hypot(yoloKare.x-s0.x,yoloKare.y-s0.y)>60*y0&&++yoloBosTur%2===1)return {x:s0.x,y:s0.y,ara:true};
   if(yoloKare&&t-yoloKare.t<Math.max(.5,yoloSn+.4))return {...yoloC,ara:false};
   if(yoloIz&&t-yoloIz.t<Math.max(.7,2*yoloSn+.4)&&!(yoloIz.park&&++yoloTur%2===0))return {...yoloC,ara:false};
   if(!yoloGecmis.length)return t-yoloC.t>6?null:{...yoloC,ara:false};
@@ -609,9 +615,14 @@ function yoloSec(ps,x0,y0,s,t,ara){
     const g=S.find(q=>!q.e.park&&d(q)<170*u1&&yoloOnce.some(o=>{const u=Math.hypot(o.x-q.x,o.y-q.y);return u>10*u1&&u<120*u1&&!o.e.park}));
     if(g)p=g;else if(!yoloIz||Math.hypot(p.x-yoloIz.x,p.y-yoloIz.y)>40*u1)p=null;
   }
+  // Kare başka yere kaydıysa (yanında piston yok) izlenen pistonun devamı seçilir.
+  if(!p&&kare&&yoloIz){const e=q=>Math.hypot(q.x-yoloIz.x,q.y-yoloIz.y),g=L.filter(q=>!q.e.park).sort((a,b)=>e(a)-e(b))[0];if(g&&e(g)<=u1*(80+150*Math.min(1,t-yoloIz.t)))p=g}
   yoloOnce=L;
-  if(!p)return null;
-  p.e.el=true;yoloIz={x:p.x,y:p.y,t,park:p.e.park};if(!kare)yoloC={x:p.x,y:p.y,t};
+  if(!p){if(!ara){yoloBos={...orta,t};yoloBosTur=0}return null}
+  yoloAra=0;
+  if(kare&&d(p)>120*u1)yoloBos={x:kare.x,y:kare.y,t};else if(yoloBos&&(t-yoloBos.t>3||!yoloKareBos(yoloSonKare)))yoloBos=null;
+  if(p.e.park&&!yoloIz?.park){const g=yoloGecmis.filter(q=>Math.hypot(q.x-p.x,q.y-p.y)>45*u1);if(g.length)yoloGecmis=g;yoloTur=1}
+  p.e.el=true;yoloIz={x:p.x,y:p.y,t,park:p.e.park};if(!kare||d(p)>120*u1){yoloC={x:p.x,y:p.y,t};if(kare)yoloKare=null}
   if(!p.e.park){yoloGecmis.push({x:p.x,y:p.y});if(yoloGecmis.length>60)yoloGecmis.shift()}
   return p.a;
 }
@@ -639,19 +650,29 @@ function loadYolo(){
         // Masadaki yedek parça, pistona takılı olanı gizlemesin: önce pistonla yeterince örtüşenler, sonra güven.
         const pay=(d.model==='t'?[.8,.6]:[.6,.7])[k],x=w>=pay;if(!v||(x&&!v[2])||(x===v[2]&&a[1]>v[0]))v=[a[1],w,x]}return v&&v.slice(0,2)});
       const vw=feed.videoWidth,vh=feed.videoHeight,z=digitalZoom(),park=yoloPark.filter(q=>q.park&&!(yoloIz&&Math.hypot(q.x-yoloIz.x,q.y-yoloIz.y)<45*yoloPx())).map(q=>[.5+(q.x/vw-.5)*z,.5+(q.y/vh-.5)*z]);
-      worker?.postMessage({kind:'yolo',t:d.t,ms:d.ms,ara:d.kes.ara,park,piston:!!p,...(d.model==='t'?{ic:best[0],dis:best[1]}:{siyah:best[0],kahve:best[1]})});
-      (window.__yolo||=[]).push([+d.t.toFixed(2),d.model+(p?1:0),...best.map(v=>v?v.map(q=>+q.toFixed(2)).join('/'):'-'),d.ms,yoloIz?[yoloIz.x,yoloIz.y].map(Math.round).join(',')+(p?'':' yok')+(d.kes.ara?' ara':'')+' park'+yoloPark.filter(q=>q.park).length+(yoloSonKare?' k'+[yoloSonKare.x,yoloSonKare.y].map(Math.round):''):'-']);if(window.__yolo.length>2000)window.__yolo.shift();
+      const ay=p&&p[6];
+      // Sırası gelmemiş bir parça açıkça (≥ .7) takılıyor görünürse sonraki bakış o parçanın modeliyle yapılır (atlanan operasyon, 23.12.2026).
+      {const w=ay?ay.indexOf(Math.max(...ay)):0,sira=['inner_black','inner_green','outer_black','outer_green'].indexOf(seq.remaining()[0])+1;yoloKusku=sira&&w>sira&&ay[w]>=.7?(w%2?'o':'t'):null}
+      // İzlenen piston yerinde duruyor ve üzerinde hiçbir parça takılmıyorsa puan toplar (yoloHic): masadaki yedek olabilir. Eldiven önünden
+      // geçerken yedeğin ölçülen yeri 12 piksel oynuyor (13_13 11. sn), pay bu yüzden 20.
+      if(p){const u=yoloHicYer&&Math.hypot(yoloIz.x-yoloHicYer.x,yoloIz.y-yoloHicYer.y)<20*yoloPx();yoloHic=ay&&ay[0]>=Math.max(...ay)?(u?yoloHic:0)+Math.min(.9,ay[0]):0;yoloHicYer={x:yoloIz.x,y:yoloIz.y}}
+      // Eldeki pistonun yeri yeşil kareye de verilir: kare eldivene, aparata ya da yedek pistona kaydıysa geri döner (ust.js yerBak).
+      const yer=p&&yoloIz&&!yoloIz.park?[.5+(yoloIz.x/vw-.5)*z,.5+(yoloIz.y/vh-.5)*z]:null;
+      worker?.postMessage({kind:'yolo',t:d.t,ms:d.ms,ara:d.kes.ara,park,yer,piston:!!p,ay,...(d.model==='t'?{ic:best[0],dis:best[1]}:{siyah:best[0],kahve:best[1]})});
+      (window.__yolo||=[]).push([+d.t.toFixed(2),d.model+(p?1:0),...best.map(v=>v?v.map(q=>+q.toFixed(2)).join('/'):'-'),ay?'0sikd'[ay.indexOf(Math.max(...ay))]+Math.max(...ay).toFixed(2):'-',d.ms,yoloIz?[yoloIz.x,yoloIz.y].map(Math.round).join(',')+(p?'':' yok')+(d.kes.ara?' ara':'')+' park'+yoloPark.filter(q=>q.park).length+(yoloSonKare?' k'+[yoloSonKare.x,yoloSonKare.y].map(Math.round)+(frameTime-yoloBox>.5?' gizli':''):''):'-']);if(window.__yolo.length>2000)window.__yolo.shift();
     };
   }catch(e){yolo=null;console.error('YOLO',e)}
 }
+let yoloKusku=null,yoloSonModel='o';
 const YOLO_ADIM={inner_black:'o',outer_black:'o',inner_green:'t',outer_green:'t'};
 function lookYolo(t,vw,vh){
   if(!yoloReady||yoloBusy||$('view').value!=='ust'||!YOLO_ADIM[seq.remaining()[0]]||!yoloC)return;
   const c=yoloMerkez(t);if(!c)return;
   const s=360*vw/1280/416,x0=c.x-208*s,y0=c.y-176*s;
   yc.fillStyle='#727272';yc.fillRect(0,0,416,352);yoloKucukAl(t);yc.drawImage(feed,-x0/s,-y0/s,vw/s,vh/s);
+  const asil=YOLO_ADIM[seq.remaining()[0]],model=yoloKusku&&yoloSonModel===asil?yoloKusku:asil;yoloSonModel=model;
   yoloBusy=true;const rgba=yc.getImageData(0,0,416,352).data.buffer;
-  yolo.postMessage({id:run,t,rgba,model:YOLO_ADIM[seq.remaining()[0]],kes:{x0,y0,s,no:pistonNo,ara:c.ara}},[rgba]);
+  yolo.postMessage({id:run,t,rgba,model,kes:{x0,y0,s,no:pistonNo,ara:c.ara}},[rgba]);
 }
 function loadEngine(){
   try{
