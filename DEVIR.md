@@ -331,7 +331,7 @@ Sonuç (0,1 sn adım):
   - **24.2 son deneme turu:** 19 tam montaj 8/8, 57 halka onayının hiçbiri erken değil; eldiven, açı, yakınlık 17/17. Atlama ve yanlış parça: 228 denemenin
     210'u temiz. Kalan 18'in 17'si düzenekten (22.12'nin 202 numaralı kaydında gerçekten ikinci takış var; kesilen parça sonradan pistonda görünüyor; aparat kesikten sonra
     1–2 sn görünüyor). Gerçek hata 1: 14_35'te iç teflonun yerine dış teflon takılınca iç teflon onaylandı (kahverengi eksik diye kırmızı uyarı zaten çalmıştı).
-    Siyaha boyanmış eldivende 14_34'te sağa dönüş 3 sn erken. Dönüş 6 sn içinde tamamlanmazsa çevrim kilitlenir (`frozen`), elle onay ya da yeni çevrim gerekir.
+    Siyaha boyanmış eldivende 14_34'te sağa dönüş 3 sn erken. Dönüş 6 sn içinde tamamlanmazsa çevrim kilitleniyordu (24.3'te giderildi).
   - **Erken onay nasıl denetlenir:** her kayıtta parçanın pistona ilk oturduğu an görüntüden okunur (`D:\PistonYOLO\is\gercek.json`), program gerçek
     hızda oynatılır, onay anları `erken.py` ile karşılaştırılır; onay çevresindeki 12 kare de şerit olarak kaydedilir. "8/8" tek başına yetmez.
     Ayırıcı her kayıtta o kaydı hiç görmemiş haliyle denenir.
@@ -347,4 +347,63 @@ Sonuç (0,1 sn adım):
     teflonda 1,2 sn, dış teflonda 2,5 sn bekletilir. Kayıtlı 100'den çok oynatmada 0 erken onay.
   - Sırasız parça şüphesinde (ayırıcı ≥ .7; daha düşüğü 14_31'de siyahın bakışlarını yarıya indirip kaçırttı) sonraki bakış o parçanın modeliyle yapılır (`yoloKusku`). Kurallar kare sayısına değil süreye bağlıdır.
   - Şifreyle elle onay artık `ust.js`'e de bildirilir (`onay`); önce sonraki parça hiç aranmıyordu.
+- **Kaçan çevirmeden sonra kilitlenme giderildi (2026-12-24.3):** ilk dönüşten sonra ek aparat 6 sn görülmeyince `frozen` oluyor, eksik yöne sonradan çevrilse de
+  sayılmıyor, sonraki pistonlar da izlenmiyordu (108-111-107 denemesi). Kural "uyarı ver, atlanan adım görülene kadar bekle" olduğu için:
+  - `sequence.js`: üstten kamerada `frozen` yok; uyarı aynen çalar, eksik yön görülünce çevrim sürer. Telefon kiplerinde eskisi gibi kilitlenir.
+  - `ust.js`: `yon` sayılan yönleri tutar (1 sağa, 2 sola). Yalnız bir yön sayıldıysa ek aparat yeniden aranır; bunun için ek aparat çıktıktan sonra piston 1 sn açık
+    görülmelidir (`clearSeen`), pistonu çıkaran el ek aparat sanılmasın.
+  - `onceki_eksik_*`: eksik dönüşle bırakılan pistondan en az 15 sn sonra aparata yeni piston konursa uyarı yeniden çalar. Bilinen sonuç: eksik yön yeni pistonun
+    çevrilmesiyle tamamlanır, o yeni pistonun halkaları denetlenmez; çevrim "kontrol" olarak kaydedilir, üçüncü piston normal izlenir.
+  - Denemeler (`kilit.py`, planlar `is_kil1/2/3.txt`; `_sira.html` 13 yapay olay): geri koyma 17/17, piston çıkmadan yeniden takma 16/17 (114'te piston 1 sn'den kısa açık),
+    fabrikadaki gerçek art arda 10 piston 10/10. Bir yönü kesilen denemelerde yanlış sayılanlar ilk geçişte, çoğu kesik anındaki sıçramadan; yeni aramadan gelen yanlış yok
+    (205'te 91–94. sn'de operatör aparatı gerçekten yeniden takıp çeviriyor).
+  - 24.3 tam deneme turu: 19 tam montaj 8/8, 57 halka onayının hiçbiri erken ya da geç değil; eldiven, açı, yakınlık 17/17; yavaş bilgisayar 4/4, çok yavaş 4/4;
+    kesmeyle atlama 13/13 uyarı; 40 kısa kayıtta yanlış onay yok; atlama ve yanlış parça 228 denemenin 209'u temiz, 19'u düzenek kaynaklı (parça gerçekte pistonda ya da
+    aparat kesikten sonra 1–2 sn görünüyor). 14_35'teki iç/dış teflon karışması bu turda çıkmadı ama giderilmedi. Fabrikada henüz denenmedi.
+  - Bilinen sınır: aynı videolar çok kez oynatılınca (üç pencere birden) yaklaşık 110 oynatmanın 3'ünde bir parça geç ya da hiç görülmedi (14_36 iç teflon, 22.12 14_12
+    kahverengi ve dış teflon). Yeni piston, öncekinin aparattan çıkmasından sonraki 6 sn içinde siyah O-ring takılarak başlarsa siyah görülmeyebilir (107-207 birleştirmesi).
+- **3-4-1-2 sırası ve hızlı operatör (2026-12-25.2, kullanıcı 24.12.2026):** "3. adımdan başladı, 4'ü yaptı, sonra 1 ve 2'yi yaptı; bu şekilde olursa okey verelim, 3 yapmadan
+  4'e atlarsa ya da 1 yapmadan 2 yaparsa vermeyelim. Kritik olan içeride kalan O-ringlerin atlanması; teflonlar dışarıdan bakınca fark ediliyor."
+  - Kabul edilen yalnız iki sıra var: 1-2-3-4 ve 3-4-1-2. `sequence.js`: `sira` normalde `steps`; `ust.js` `distan` verince ve hiç halka onaylanmamışken `distan` dizisine
+    geçer, sonra değişmez. `ust.js` `distanAc()`: ilk görülen parça kahverengi ise ve siyah ya da iç teflon hiç görülmediyse açılır. Dış teflon takılana kadar siyah aranmaz
+    (`disAt`). `atlandiDis()` bu sıranın uyarılarıdır.
+  - `vek()`: bu sırada dış teflon pistonda takılı olduğu için ayırıcı siyah/iç teflon takılırken "dış teflon" diyor; dış teflon çıkarılıp olasılıklar yeniden oranlanır.
+  - **Hız:** (1) `teflonCore` her pikselde OpenCV alıcılarını çağırıyordu: kare başına 172 → 27 ms, sonuç aynı. (2) YOLO bakışı 4 çekirdeğe bölünür (`numThreads`); bunun için
+    `sunucu.ps1` COOP/COEP başlıkları verir. Tek pencerede bakış ~260 → ~90 ms. Sitede ve telefonda yalıtım yok, eskisi gibi tek çekirdek. (3) Bakış bitince yenisi hemen başlar
+    (`yoloArdi`, en sık 0,11 sn; bakış 160 ms'yi geçerse kapalı).
+  - Kurallar bakış sayısına değil süreye bağlıdır: `ara` ölçülen gerçek bakış aralığıdır. `tefSaw`, `birikti`, `ayGor` bunu kullanır; yeni kural yazarken sayı tek başına kullanılmamalı.
+  - **Hızlı takma:** 24.12 11_45 kaydında kahverengi 1,2 sn görünüyor. `kahveHizli()`: dış teflondan önceki 6 sn'de ≥ .85 en az 3 bakış. Ölçüm: kahverengi atlanan 56 denemede bu
+    hep 0 ya da 1. Siyah için `ayGor(1, 6, 2.3, .88)` tek başına yeter (siyah atlanan 95 denemede hiç çıkmadı).
+  - **Eldeki pistonu seçme (`app.js`):** ilk 10 sn'de yerinden oynamayan piston 0,45 sn'de yedek sayılır; elin arkasında kutusu büyüyen yedek (`ortuk`) seçilmez; üzerine parça
+    takılan piston (`takma` ≥ .7) önceliklidir; piston kaybolunca ellerin çalıştığı yere bakılır (`yoloHareket`), sabit noktalar ikinci sıradadır.
+  - **Aparat:** aparatta görülen piston, aparat boşalana kadar aparatta sayılır (`kondu`). Dört halka onaylıysa 0,28 sn açık görünmesi yeter. Piston 1 sn'den kısa açık kaldıysa ek
+    aparat ancak gerçek bir dönüş ölçülünce onaylanır (`adayFrom`); yalnız elle bastırmak onay vermez.
+  - **Dış teflon** kesin görüldü ve 1 sn'dir bakılmıyorsa hemen onaylanır (`bitti_outer_green`); eskiden 4 sn daha bekleniyor, bu arada aparat ve dönüşler kaçıyordu.
+  - Yeni çevrimin ilk 5–6 sn'sinde yalnız teflon bakışları atılır; O-ring bakışları saklanır (biten pistonda O-ring takılıyor görünmez).
+    Yeni pistona O-ring takıldığı net görülünce (≥ .85 en az 3 bakış, ≥ 0,25 sn) sonraki teflon bakışları da saklanır ve bekleme 5. saniyede biter (`susT`). Yoksa hemen
+    3-4-1-2 ile başlanan pistonun dış teflonu kaçıyordu. Ölçüm: biten pistonda 44 geçişte en çok 1 net O-ring bakışı, yeni pistonda en az 5.
+  - **Gerçek süre şartı:** hızlanınca "n bakış" kuralları 3 kat çabuk doluyor ve erken onay çıkıyordu (203 iç teflon 4,5 sn erken). `ay` kaydının 4. alanı o bakışın kapladığı
+    gerçek süredir (`pay`), `sureT()` toplar. İç teflon için ≥ .8 bakışların toplamı ≥ 0,75 sn (`net8`), `birikti` için ≥ 1,2 sn, siyah için ≥ 0,9 sn (`siyahNet`), kahverengi
+    için O-ringin pistona gerçekten oturduğu görülmeli (`oturdu`).
+  - **Aparatın ortasındaki piston:** `yolo()` içinde `apar`: YOLO'nun gördüğü piston aparat merkezine 0,028 × genişlikten yakınsa o bakış halka kanıtı sayılmaz. Piston
+    bastırılırken gelen "siyah" ve "dış teflon" benzetmeleri atlanan parçayı onaylatıyordu (203, 1, 3, 5). Ölçüm (`apar_olc.py`, `apar_olc2.py`; 700'den çok oynatma): gerçek
+    takma o noktada hiç olmuyor. Pistonu aparatın üstünde havada tutmak etkilenmez, çünkü merkezden kayıktır.
+  - **Kahverengi için emin bakış şartı (`kahveEmin`):** ayırıcı en az 3 kez ≥ .85 demeden (bakış seyrekse 2 kez, toplam ≥ 0,6 sn) kahverengi hiçbir yoldan onaylanmaz. Çıplak
+    piston 4 sn elde yan tutulunca boş oluk .65–.80 ile kahverengi sanılıyor; YOLO da 9 sn arayla iki kez yanılınca atlanan O-ring uyarısız onaylanmıştı (deneme wK5).
+    Ölçüm (`kah_olc2.py`): 207 gerçek takmada onay anına kadar en az 3 (206'sında 4+) emin bakış, o yanlış onayda 1.
+  - **Renkle teflon onayı** ayırıcı varken tamamen kapalı: yaklaşık 900 teflon onayının hiçbirinde gerekmedi, verdiği iki onay yanlıştı (204: piston elde konuşurken iç teflon dış teflon
+    sayıldı). Ayırıcı yüklenemezse eski yedek kural sürer.
+  - **Kayıt klasörü:** program açıkken `PistonKontrol-Kayitlar` taşınınca `_yaziliyor` klasörü kayboluyor, video yazılamıyordu (24.12 öğleden sonraki 8 kaydın yalnız tablosu var).
+    `sunucu.ps1` klasörü yeniden açar. Kayıt tablosunun sonuna "Hız" satırı eklendi: fabrika bilgisayarında bir bakışın kaç ms sürdüğü buradan okunur.
+  - **Sonuçlar (25.12.2026; videoyu hiç görmemiş yedek modellerle, gerçek programda):**
+    - .2 sürümü, 59 deneme: 19 normal video 8/8, 57 onayın 55'i zamanında (14_31 siyah 0,7 sn, 14_32 kahverengi 0,3 sn erken), geç ve eksik yok. Eldiven/uzaklık/açı (`kb*`, `ks*`) 8/8.
+      Art arda pistonlar, gerçek atlama kayıtları (110–113) ve kahverengisi atlanan denemeler doğru.
+    - .1 sürümü, 120 sıra ve 228 atlama denemesi: .2'nin tek farkı kahverengi onayını zorlaştırması olduğu için bütünü yeniden çalıştırılmadı.
+    - Kırmızı kalan satırlar denemenin kendisinden: kesme, parça zaten pistondayken ya da takılırken yapılıyor (103 iç teflon, 114 ve 204 dış teflon, 3 kahverengi; 1'de piston o anda
+      aparatta). 202'de video içinde ikinci bir montaj var.
+  - **Bilinen sınırlar:**
+    - Tek elle çok hızlı çevirme (24.12 11_45): yaklaşık 13 oynatmanın 5'inde bir yön ya da ek aparat kaçar, uyarı çalar; yanlış onay olmaz. Denenip geri alınanlar: `d21b.py`, `d21c.py`.
+    - Bilgisayar yaklaşık 3 kat yavaşsa 24.12'deki iki çok hızlı montajda parçalar kaçar ve boş yere uyarı çalar; normal hızdaki montajlar etkilenmez.
+    - Program, tezgâhta duran pistonu tanımadan (açılıştan sonraki ilk 1–4 sn) montaja başlanırsa ilk O-ring kaçabilir (402'nin 8 oynatmasının 1'i).
+    - Çevirmenin bir yönü hiç yapılmazsa yaklaşık %8 yanlış onay olabilir.
 - **Eğitim verisi ve betikler** geliştirme bilgisayarında: `YOLO-Veri` ve `D:\PistonYOLO\is` (`yakin.py` eğitir, `cevir_yakin.py` çevirir). Depoya konmaz.

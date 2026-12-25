@@ -9,7 +9,9 @@ for(const s of [8,16,32])for(let y=0;y<TH/s;y++)for(let x=0;x<TW/s;x++)izgara.pu
 async function yukle(){
   importScripts('yolo/ort.js');
   const kok=new URL('yolo/',self.location.href).href;
-  ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths={mjs:kok+'ort-yardimci.js'};
+  // Bilgisayar sürümünde (sunucu.ps1 yalıtım başlıklarını verir) bakış 4 çekirdeğe bölünür: 24.12.2026 kayıtlarında halka 2 sn'de takılıyor, tek
+  // çekirdekle bir bakış ~250 ms sürdüğü için parçaya yalnız 3–4 kez bakılabiliyordu. Yalıtım yoksa (site, telefon) eskisi gibi tek çekirdek.
+  ort.env.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)>>1)):1;ort.env.wasm.wasmPaths={mjs:kok+'ort-yardimci.js'};
   const [w,r,f]=await Promise.all([fetch('yolo/ort.wasm'),fetch('yolo/oring.onnx'),fetch('yolo/teflon.onnx')]);if(!w.ok||!r.ok||!f.ok)throw Error('model '+w.status+'/'+r.status+'/'+f.status);
   ort.env.wasm.wasmBinary=await w.arrayBuffer();
   oturum=await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()),{executionProviders:['wasm']});

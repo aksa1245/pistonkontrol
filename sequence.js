@@ -27,6 +27,9 @@
     cap: "Ek aparat piston üzerinde", cw: "Sağa dönüş", ccw: "Sola dönüş",
     kit: "Kit arabası", supply: "Avadanlık", holder: "Ek aparat askısı"
   });
+  // Dıştan başlama (kullanıcı 24.12.2026): "operatör 3'ten başladı, 4'ü yaptı, sonra 1 ve 2'yi yaptı; bu şekilde de okey verelim, yalnız bu sırada."
+  // İzin verilen iki sıra: 1-2-3-4 ve 3-4-1-2. 3 yapılmadan 4, 1 yapılmadan 2 ya da araya başka parça girerse uyarı verilir.
+  const distan = ["outer_black", "outer_green", "inner_black", "inner_green"];
   const round = x => Math.round(x * 100) / 100;
 
   class Sequence {
@@ -34,6 +37,7 @@
       if (!Array.isArray(modes[mode])) throw new RangeError("Geçersiz kontrol modu.");
       this.mode = mode;
       this.steps = modes[mode];
+      this.sira = this.steps; // beklenen sıra; ekrandaki adım listesi (steps) değişmez
       this.found = {};
       this.events = [];
       this.flags = new Set();
@@ -59,7 +63,7 @@
     }
 
     missing() {
-      return this.steps.filter(k => !(k in this.found));
+      return this.sira.filter(k => !(k in this.found));
     }
 
     remaining() {
@@ -146,6 +150,11 @@
         }
       }
 
+      // İlk takılan parça kahverengi O-ring ise (ust.js, siyah ve iç teflon hiç görülmedi) sıra 3-4-1-2 olur. Halka onaylandıktan sonra değişmez.
+      if (this.mode === "top" && scores.distan && this.sira === this.steps && !obscured && !rings.some(k => k in this.found)) {
+        this.sira = [...distan, ...tools];
+        this.event(t, "note", "distan", "Dıştan başlandı · sıra 3-4-1-2");
+      }
       const pending = this.remaining();
       if (!pending.length) return;
       if (this.mode === "top") this.fixtureCheck(t, scores, pending, obscured);
@@ -157,7 +166,9 @@
         if (directions.some(k => k in this.found)) {
           if (t - this.last_turn > 6) {
             this.alert(t, "turn_gap", "Alıştırma takipten çıktı. İki yöndeki dönüş doğrulanamadı.");
-            this.frozen = true;
+            // Üstten kamerada kilitlenmez (24.12.2026): kural "uyarı ver, atlanan adım görülene kadar bekle". Kilitlenince eksik yöne sonradan
+            // çevrilse de sayılmıyor, şifre girilene kadar sonraki pistonlar da izlenmiyordu. Ek aparat takılı değilken dönüş zaten sayılmaz (ust.js).
+            if (this.mode !== "top") this.frozen = true;
           }
         }
         if (this.frozen) return;
@@ -173,7 +184,7 @@
       // değiştiği için sabit süre yok: teflon görüldükçe takma sürüyor sayılır; teflon 1 sn görünmeyince
       // (operatör pistonu bıraktı / aparata götürdü) iş bitmiş sayılır ve son görüldüğü anla onaylanır.
       if (next === "outer_green") {
-        if (scores.kesin_outer_green && this.teflon_last === null) { this.confirm(next, t, {outer_green: .9, yolo_outer_green: 1}); return; }
+        if (scores.kesin_outer_green && (this.teflon_last === null || scores.bitti_outer_green)) { this.confirm(next, t, {outer_green: .9, yolo_outer_green: 1}); return; }
         if (hot.has(next)) {
           this.teflon_last = t; this.teflon_first ??= t;
           // YOLO teflonu piston üzerinde 4 sn boyunca gördüyse takılmıştır: takılı teflon aparata kadar görünür, onay o kadar geç kalmasın.
@@ -195,7 +206,8 @@
       const sirasiz = pending.slice(1).filter(k => scores["atla_" + k]).pop();
       if (sirasiz) {
         // Sonraki parça takıldıktan sonraki bakışlar öncekini takılmış saydırmaz (dış teflon bazen kahverengiye benzetiliyor).
-        for (const k of rings) if (scores["gor_" + k] && !rings.slice(rings.indexOf(k) + 1).some(z => this.takilan[z])) this.takilan[k] = 1;
+        const halka = this.sira.filter(k => rings.includes(k));
+        for (const k of halka) if (scores["gor_" + k] && !halka.slice(halka.indexOf(k) + 1).some(z => this.takilan[z])) this.takilan[k] = 1;
         this.takilan[sirasiz] = 1;
         this.alert(t, "order_" + next + "_" + sirasiz, "Atlanan operasyon · " + label[sirasiz] + " takılıyor ama atlanan var: " +
           this.atlanan(pending.slice(0, pending.indexOf(sirasiz))) + ". Önce bu adımı tamamlayın.");
@@ -232,8 +244,16 @@
       // Dış teflon görülmüş, onayı bekliyorsa (1 sn görünmeyince onaylanır) uyarı verilmez.
       if (this.bosGoruldu && rings.includes(pending[0]) && this.loadFrom !== undefined && t - this.loadFrom >= 1.2 && !(pending[0] === "outer_green" && this.teflon_last !== null))
         this.alert(t, "eksik_aparat", "Atlanan operasyon · Piston aparata kondu ama eksik: " + this.atlanan(pending.filter(k => rings.includes(k))) + ".");
-      if (scores.removed && "loaded" in this.found)
+      // Eksik dönüşle bırakılan pistondan sonra aparata yenisi konursa uyarı yeniden çalar; aynı pistonu hemen geri koyan operatöre çalmaz.
+      if (this.ciktiAt !== undefined && this.loadFrom !== undefined && t - this.loadFrom >= 1.2) {
+        if (this.loadFrom - this.ciktiAt >= 15)
+          this.alert(t, "onceki_eksik_" + round(t), "Atlanan operasyon · Önceki pistonda yapılmadı: " + pending.map(k => label[k]).join(", ") + ".");
+        this.ciktiAt = undefined;
+      }
+      if (scores.removed && "loaded" in this.found) {
+        this.ciktiAt = t;
         this.alert(t, "erken_cikti", "Atlanan operasyon · Piston aparattan çıkarıldı ama yapılmadı: " + pending.map(k => label[k]).join(", ") + ".");
+      }
     }
 
     close(t, cause = "Çevrim sonu") {

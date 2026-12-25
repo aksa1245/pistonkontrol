@@ -118,6 +118,8 @@ while ($l.IsListening) {
         $res.AddHeader('X-Silinen', [string]$silinen); $res.AddHeader('X-Bos', [string]$bos)
         if ($bos -lt 2) { $res.StatusCode = 507 }
         else {
+          # Kayıt klasörü program açıkken taşınmış ya da silinmiş olabilir (24.12.2026: öğleden sonraki 8 kaydın videosu bu yüzden yazılamadı).
+          [void][IO.Directory]::CreateDirectory($Yaz)
           # Kayıt taşındıktan sonra gelen son parça (pencere kapanırken) taşınmış dosyanın sonuna eklenir.
           $yol = if ($Bitti.ContainsKey($ad)) { $Bitti[$ad] } else { Join-Path $Yaz $ad }
           $fs = [IO.File]::Open($yol, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
@@ -149,6 +151,9 @@ while ($l.IsListening) {
         $ext = [IO.Path]::GetExtension($f).ToLower()
         $res.ContentType = $(if ($types.ContainsKey($ext)) { $types[$ext] } else { 'application/octet-stream' })
         $res.Headers.Add('Cache-Control', 'no-cache')
+        # Sayfa yalıtımı: parça tanıma birden çok çekirdek kullanabilsin (yolo.js). Program zaten dışarıdan hiçbir şey yüklemez.
+        $res.Headers.Add('Cross-Origin-Opener-Policy', 'same-origin')
+        $res.Headers.Add('Cross-Origin-Embedder-Policy', 'require-corp')
         $res.OutputStream.Write($b, 0, $b.Length)
       } else { $res.StatusCode = 404 }
     } else { $res.StatusCode = 404 }

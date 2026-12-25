@@ -43,6 +43,11 @@ DİSK KORUMASI
 - Saklamak istediğiniz kayıtları zaman zaman başka bir yere (ör. harici disk) taşıyın.
 - Program açılırken diskte 20 GB'tan az yer varsa bir uyarı penceresi çıkar.
 
+MONTAJ SIRASI
+- Kabul edilen iki sıra vardır: 1-2-3-4 ve 3-4-1-2.
+    1 iç siyah O-ring, 2 iç turkuaz teflon, 3 dış kahverengi O-ring, 4 dış turkuaz teflon
+- 1 yapılmadan 2, ya da 3 yapılmadan 4 takılırsa onay verilmez: zil çalar, kırmızı yanar ve atlanan parça beklenir.
+
 UYARILAR
 - "Operasyonu kontrol et" uyarısında hoparlörden zil sesi çalar ve ekran kırmızı yanıp söner (Ayarlar'dan açılıp kapatılabilir).
 - Işıklı kule lambası: çevrim alarmsız bitince YEŞİL, "Operasyonu kontrol et" uyarısında KIRMIZI yanar.

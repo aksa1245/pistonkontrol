@@ -424,6 +424,8 @@ function recStop(label,log=true){
       .concat(r.noFace?[['','','Not','Yüz gizleme bu kayıtta çalışmadı; yüzler görünebilir.'].map(q).join(';')]:[])
       // 10 dakikalık parçada yalnız o parçanın olayları yazılır (inceleme 20.12.2026: önceki olaylar tekrar ediyordu).
       .concat(seq.events.filter(e=>e.t>=t0-.05).map(e=>[sec(Math.max(0,e.t-t0)),sec(e.t),({step:'Adım',alarm:'Uyarı',manual:'Elle onay',cycle:'Çevrim',note:'Not',context:'Ortam',sound:'Ses'})[e.kind]||e.kind,e.message].map(q).join(';')))
+      // Bilgisayarın hızı da yazılır: fabrika bilgisayarında parçaya kaç ms'de bir bakılabildiği kayıttan görülsün (24.12.2026).
+      .concat([[ '','','Hız','Analiz '+stats().hz+' kare/sn · parça bakışı '+(yoloMs.length?[...yoloMs].sort((a,b)=>a-b)[yoloMs.length>>1]:0)+' ms'].map(q).join(';')])
       .concat([[ '','','Sonuç',seq.flags.size?'Operasyonu kontrol et':'Tamam'].map(q).join(';')]);
     fetch('/kayit/'+encodeURIComponent(name+'.csv'),{method:'PUT',keepalive:true,body:new Blob(['\ufeff',rows.join('\r\n')],{type:'text/csv;charset=utf-8'})}).catch(()=>{});
   }
@@ -559,6 +561,19 @@ function yoloKucukAl(t){
   if(!yoloGecen.length||t-yoloGecen[yoloGecen.length-1].t>=.45)yoloGecen.push(yoloKucuk);
   while(t-yoloGecen[0].t>12)yoloGecen.shift();
 }
+// Ellerin çalıştığı yer: 0,25–1,2 sn önceki küçük görüntüye göre en çok değişen, bir bakış genişliğindeki (360×305) bölgenin ortası. Bakış masadaki yedeğe
+// takılınca sabit noktalar sırayla deneniyordu; 24.12 11_45 kaydında 2 sn bulamadı ve o sırada takılan siyah O-ring hiç görülmedi.
+function yoloHareket(){
+  const a=yoloKucuk,b=yoloGecen.filter(z=>a&&a.t-z.t>=.25&&a.t-z.t<=1.2).pop();if(!b)return null;
+  const h=new Float64Array(41*23),w=41;let top=0; // 8 piksellik hücreler, toplam tablosu
+  for(let y=0;y<22;y++)for(let x=0;x<40;x++){
+    let n=0;for(let j=1;j<8;j+=2)for(let i=1;i<8;i+=2){const o=(y*8+j)*320+x*8+i;if(Math.abs(a.g[o]-b.g[o])>18)n++}
+    top+=n;h[(y+1)*w+x+1]=n+h[y*w+x+1]+h[(y+1)*w+x]-h[y*w+x];
+  }
+  if(top<40)return null;
+  let en=0,X=0,Y=0;for(let y=0;y+9<=22;y++)for(let x=0;x+11<=40;x++){const v=h[(y+9)*w+x+11]-h[y*w+x+11]-h[(y+9)*w+x]+h[y*w+x];if(v>en){en=v;X=x+5.5;Y=y+4.5}}
+  return en<30?null:{x:X*8*feed.videoWidth/320,y:Y*8*feed.videoHeight/180};
+}
 function yoloDuruyor(q){
   const a=yoloKucuk;if(!a)return false;
   const X=q.x*320/feed.videoWidth|0,Y=q.y*180/feed.videoHeight|0,x0=Math.max(0,X-11),x1=Math.min(319,X+11),y0=Math.max(0,Y-11),y1=Math.min(179,Y+11),n=(x1-x0+1)*(y1-y0+1);
@@ -579,6 +594,15 @@ function yoloKareGeldi(c){
   if(!yoloIz||yoloIz.park||yoloHic>=1.1||c.t-yoloIz.t>Math.max(.8,2*yoloSn+.4)||Math.hypot(c.x-yoloIz.x,c.y-yoloIz.y)<150*yoloPx()){yoloKare=c;yoloC=c}
 }
 const yoloKareBos=k=>!!yoloBos&&!!k&&Math.hypot(k.x-yoloBos.x,k.y-yoloBos.y)<60*yoloPx();
+// Yeni piston ele alınınca yeşil kare onu 1–2 sn sonra buluyor; hızlı operatör o arada ilk halkayı takmış oluyordu (24.12 11_45 kaydı: kahverengi
+// 1,8 sn'de). Kare gelene kadar ellerin çalıştığı yere bakılır: önceki pistonların montaj yeri, ilk pistonda görüntünün üst ortası.
+let yoloBasT=-9;
+function yoloBasla(t){
+  if(t>=yoloBasT&&t-yoloBasT<.3)return null;
+  yoloBasT=t;const har=yoloHareket();if(har&&yoloAra++%2===0)return {...har,ara:true};
+  const o=k=>yoloGecmis.map(q=>q[k]).sort((a,b)=>a-b)[yoloGecmis.length>>1];
+  return yoloGecmis.length?{x:o('x'),y:o('y'),ara:true}:{x:.51*feed.videoWidth,y:.23*feed.videoHeight,ara:true};
+}
 function yoloMerkez(t){
   // Kare eldivene ya da aparata kaydıysa orada piston görülmez (yoloBos): bir bakış karede, bir bakış pistonun son görüldüğü yerde yapılır
   // (13_12 kaydı 20,5 sn). Kare yeni bir yere geçtiyse önce oraya bakılır (13_18 kaydı 17,8 sn).
@@ -589,17 +613,24 @@ function yoloMerkez(t){
   if(!yoloGecmis.length)return t-yoloC.t>6?null:{...yoloC,ara:false};
   const o=k=>yoloGecmis.map(q=>q[k]).sort((a,b)=>a-b)[yoloGecmis.length>>1],m={x:o('x'),y:o('y')},son=yoloGecmis[yoloGecmis.length-1];
   const u=yoloPx(),A=[son,m,{x:m.x+170*u,y:m.y},{x:m.x,y:m.y-140*u},{x:m.x-170*u,y:m.y},{x:m.x,y:m.y+140*u}];
-  return {...A[yoloAra++%A.length],ara:true};
+  // Bir arama ellerin çalıştığı yerde, bir arama sıradaki bilinen yerde.
+  const har=yoloHareket();if(har&&yoloAra%2===0){yoloAra++;return {...har,ara:true}}
+  return {...A[(yoloAra++>>1)%A.length],ara:true};
 }
+// İki kutunun (sol, üst, sağ, alt) ortak alanının birleşik alana oranı.
+const ortak=(a,b)=>{const k=Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));return k/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-k)};
 function yoloSec(ps,x0,y0,s,t,ara){
   const L=ps.map(a=>{const k=[a[2],a[3],a[4],a[5]],ic=[a[2]>5,a[3]>5,a[4]<411,a[5]<347];return {a,x:x0+(a[2]+a[4])/2*s,y:y0+(a[3]+a[5])/2*s,k:k.map((v,i)=>(i%2?y0:x0)+v*s),ic}});
   const ayni=(p,q,e=8)=>{let n=0;for(let i=0;i<4;i++)if(p.ic[i]&&q.ic[i]){if(Math.abs(p.k[i]-q.k[i])>e*s/.865)return false;n++}return n>=2};
   for(const q of L){
-    const e=yoloPark.find(z=>ayni(z,q));
+    // El önünden geçerken yedeğin kutusu 10 piksel oynuyor; ilk 10 sn'de kenarlar yerine ortak alana bakılır, yoksa yedek hiç tanınmıyor.
+    const ilk=t-cycleT0<10,e=yoloPark.find(z=>ayni(z,q))||(ilk&&yoloPark.find(z=>ortak(z.k,q.k)>=.8));
     if(e){e.t=t;e.yok=0;if(q.ic.every(Boolean)&&!e.ic.every(Boolean)){e.k=q.k;e.ic=q.ic;e.x=q.x;e.y=q.y}
       // Masadaki piston 1–2 piksel, eldeki 4 pikselden çok oynuyor (ölçüm 14_36): 0,8 sn hiç oynamayan da yedektir.
-      if(ayni(e.dur,q,3))e.durN++;else{e.dur={k:q.k,ic:q.ic,t};e.durN=1}
-      if(t-e.t0>=3||(t-e.dur.t>=.8&&e.durN>=4))e.park=true;q.e=e}
+      if(ayni(e.dur,q,3)||(ilk&&(L.length>1||(yoloHic>=1.6&&yoloIz&&Math.hypot(q.x-yoloIz.x,q.y-yoloIz.y)<20*yoloPx()))&&ortak(e.dur.k,q.k)>=.85))e.durN++;else{e.dur={k:q.k,ic:q.ic,t};e.durN=1}
+      // Çevrimin ilk 10 sn'sinde 0,45 sn yeter: eldeki piston hemen yanındaysa bakış, henüz tanınmamış yedeğe takılıyor ve ilk 1–2 sn'de takılan halka
+      // kaçıyordu (24.12 11_45 kaydı: üst üste duran iki pistonun üstteki alındı).
+      if(t-e.t0>=3||(t-e.dur.t>=(ilk?.45:.8)&&e.durN>=(ilk?3:4)))e.park=true;q.e=e}
     else yoloPark.push(q.e={...q,t0:t,t,yok:0,park:false,dur:{k:q.k,ic:q.ic,t},durN:1});
     if(!q.e.park&&yoloDuruyor(q))q.e.park=true;
   }
@@ -610,14 +641,20 @@ function yoloSec(ps,x0,y0,s,t,ara){
   const kare=yoloKare&&t-yoloKare.t<Math.max(.5,yoloSn+.4)?yoloKare:null,orta={x:x0+208*s,y:y0+176*s},ref=ara?orta:kare||yoloIz||orta;
   const d=q=>Math.hypot(q.x-ref.x,q.y-ref.y),S=L.slice().sort((a,b)=>d(a)-d(b));
   const u1=yoloPx(),sinir=u1*(ara?200:kare?120:yoloIz?80+150*Math.min(1,t-yoloIz.t):170);
-  let p=ara?S.find(q=>!q.e.park&&d(q)<=sinir):S[0]&&d(S[0])<=sinir?S[0]:null;
-  if(p&&p.e.park){
-    const g=S.find(q=>!q.e.park&&d(q)<170*u1&&yoloOnce.some(o=>{const u=Math.hypot(o.x-q.x,o.y-q.y);return u>10*u1&&u<120*u1&&!o.e.park}));
-    if(g)p=g;else if(!yoloIz||Math.hypot(p.x-yoloIz.x,p.y-yoloIz.y)>40*u1)p=null;
+  const takma=q=>q.a[6]?1-q.a[6][0]:0;
+  let p=ara?S.find(q=>!q.e.park&&d(q)<=sinir&&takma(q)>=.7)||S.find(q=>!q.e.park&&d(q)<=sinir):S[0]&&d(S[0])<=sinir?S[0]:null;
+  // Eldeki piston yedeğin önünden geçerken yedeğin kutusu büyüyüp yeni bir piston sanılıyor (24.12 11_45, 2. sn): büyük ölçüde yedeği örten kutu da
+  // yedek sayılır. Kıpırdama son 0,6 sn'deki bakışlarla ölçülür; bakış sıklaşınca iki bakış arasında piston 10 pikselden az oynuyor.
+  const ortuk=q=>q.e.park||yoloPark.some(z=>z.park&&z!==q.e&&ortak(z.k,q.k)>=.65);
+  // Üzerine parça takıldığı görülen piston eldekidir (ayırıcı "hiçbiri" demiyor).
+  if(p&&!ara&&t-cycleT0<10&&!ortuk(p)&&takma(p)<.4){const g=S.find(q=>q!==p&&!ortuk(q)&&d(q)<170*u1&&takma(q)>=.7);if(g)p=g}
+  if(p&&ortuk(p)){
+    const g=S.find(q=>q!==p&&!ortuk(q)&&d(q)<170*u1&&takma(q)>=.7)||S.find(q=>q!==p&&!ortuk(q)&&d(q)<170*u1&&yoloOnce.some(o=>{const u=Math.hypot(o.x-q.x,o.y-q.y);return u>10*u1&&u<120*u1&&!o.e.park}));
+    if(g)p=g;else if(p.e.park&&(!yoloIz||Math.hypot(p.x-yoloIz.x,p.y-yoloIz.y)>40*u1))p=null;
   }
   // Kare başka yere kaydıysa (yanında piston yok) izlenen pistonun devamı seçilir.
   if(!p&&kare&&yoloIz){const e=q=>Math.hypot(q.x-yoloIz.x,q.y-yoloIz.y),g=L.filter(q=>!q.e.park).sort((a,b)=>e(a)-e(b))[0];if(g&&e(g)<=u1*(80+150*Math.min(1,t-yoloIz.t)))p=g}
-  yoloOnce=L;
+  for(const q of L)q.t=t;yoloOnce=yoloOnce.filter(q=>t>=q.t&&t-q.t<=Math.max(.6,1.5*yoloSn)).concat(L);
   if(!p){if(!ara){yoloBos={...orta,t};yoloBosTur=0}return null}
   yoloAra=0;
   if(kare&&d(p)>120*u1)yoloBos={x:kare.x,y:kare.y,t};else if(yoloBos&&(t-yoloBos.t>3||!yoloKareBos(yoloSonKare)))yoloBos=null;
@@ -652,7 +689,7 @@ function loadYolo(){
       const vw=feed.videoWidth,vh=feed.videoHeight,z=digitalZoom(),park=yoloPark.filter(q=>q.park&&!(yoloIz&&Math.hypot(q.x-yoloIz.x,q.y-yoloIz.y)<45*yoloPx())).map(q=>[.5+(q.x/vw-.5)*z,.5+(q.y/vh-.5)*z]);
       const ay=p&&p[6];
       // Sırası gelmemiş bir parça açıkça (≥ .7) takılıyor görünürse sonraki bakış o parçanın modeliyle yapılır (atlanan operasyon, 23.12.2026).
-      {const w=ay?ay.indexOf(Math.max(...ay)):0,sira=['inner_black','inner_green','outer_black','outer_green'].indexOf(seq.remaining()[0])+1;yoloKusku=sira&&w>sira&&ay[w]>=.7?(w%2?'o':'t'):null}
+      {const w=ay?ay.indexOf(Math.max(...ay)):0,p0=seq.remaining(),h=['inner_black','inner_green','outer_black','outer_green'][w-1];yoloKusku=YOLO_ADIM[p0[0]]&&p0.indexOf(h)>0&&ay[w]>=.7?(w%2?'o':'t'):null}
       // İzlenen piston yerinde duruyor ve üzerinde hiçbir parça takılmıyorsa puan toplar (yoloHic): masadaki yedek olabilir. Eldiven önünden
       // geçerken yedeğin ölçülen yeri 12 piksel oynuyor (13_13 11. sn), pay bu yüzden 20.
       if(p){const u=yoloHicYer&&Math.hypot(yoloIz.x-yoloHicYer.x,yoloIz.y-yoloHicYer.y)<20*yoloPx();yoloHic=ay&&ay[0]>=Math.max(...ay)?(u?yoloHic:0)+Math.min(.9,ay[0]):0;yoloHicYer={x:yoloIz.x,y:yoloIz.y}}
@@ -660,19 +697,28 @@ function loadYolo(){
       const yer=p&&yoloIz&&!yoloIz.park?[.5+(yoloIz.x/vw-.5)*z,.5+(yoloIz.y/vh-.5)*z]:null;
       worker?.postMessage({kind:'yolo',t:d.t,ms:d.ms,ara:d.kes.ara,park,yer,piston:!!p,ay,...(d.model==='t'?{ic:best[0],dis:best[1]}:{siyah:best[0],kahve:best[1]})});
       (window.__yolo||=[]).push([+d.t.toFixed(2),d.model+(p?1:0),...best.map(v=>v?v.map(q=>+q.toFixed(2)).join('/'):'-'),ay?'0sikd'[ay.indexOf(Math.max(...ay))]+Math.max(...ay).toFixed(2):'-',d.ms,yoloIz?[yoloIz.x,yoloIz.y].map(Math.round).join(',')+(p?'':' yok')+(d.kes.ara?' ara':'')+' park'+yoloPark.filter(q=>q.park).length+(yoloSonKare?' k'+[yoloSonKare.x,yoloSonKare.y].map(Math.round)+(frameTime-yoloBox>.5?' gizli':''):''):'-']);if(window.__yolo.length>2000)window.__yolo.shift();
+      yoloArdi(d.ms);
     };
   }catch(e){yolo=null;console.error('YOLO',e)}
 }
 let yoloKusku=null,yoloSonModel='o';
 const YOLO_ADIM={inner_black:'o',outer_black:'o',inner_green:'t',outer_green:'t'};
 function lookYolo(t,vw,vh){
-  if(!yoloReady||yoloBusy||$('view').value!=='ust'||!YOLO_ADIM[seq.remaining()[0]]||!yoloC)return;
-  const c=yoloMerkez(t);if(!c)return;
+  if(!yoloReady||yoloBusy||$('view').value!=='ust'||!YOLO_ADIM[seq.remaining()[0]])return;
+  const c=yoloC?yoloMerkez(t):yoloBasla(t);if(!c)return;
   const s=360*vw/1280/416,x0=c.x-208*s,y0=c.y-176*s;
   yc.fillStyle='#727272';yc.fillRect(0,0,416,352);yoloKucukAl(t);yc.drawImage(feed,-x0/s,-y0/s,vw/s,vh/s);
   const asil=YOLO_ADIM[seq.remaining()[0]],model=yoloKusku&&yoloSonModel===asil?yoloKusku:asil;yoloSonModel=model;
-  yoloBusy=true;const rgba=yc.getImageData(0,0,416,352).data.buffer;
+  yoloBusy=true;yoloBas=performance.now();const rgba=yc.getImageData(0,0,416,352).data.buffer;
   yolo.postMessage({id:run,t,rgba,model,kes:{x0,y0,s,no:pistonNo,ara:c.ara}},[rgba]);
+}
+// Parça adımlarında bir bakış bitince sıradaki kare beklenmeden yenisi başlar (en sık 0,11 sn'de bir): hızlı operatör halkayı 1 sn'de takıyor.
+// Bakış 160 ms'yi geçiyorsa (yavaş bilgisayar) eskisi gibi yalnız analiz karesiyle birlikte bakılır; bilgisayar boğulmasın.
+let yoloBas=0;
+function yoloArdi(ms){
+  if(source!=='live'||ms>160||camBack)return;
+  setTimeout(()=>{if(source!=='live'||camBack||yoloBusy||feed.readyState<2||feed.videoWidth<1)return;
+    try{lookYolo((performance.now()-started)/1000,feed.videoWidth,feed.videoHeight)}catch(e){yoloBusy=false;console.error('YOLO',e)}},Math.max(1,110-(performance.now()-yoloBas)));
 }
 function loadEngine(){
   try{
